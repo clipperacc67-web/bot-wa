@@ -24,6 +24,8 @@ const MAX_USERS = Number(process.env.MAX_USERS || 10);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const STABLE_MS = 15000;
 const PAIR_TTL_MS = 90000; // masa berlaku kode pairing di web (ubah kalau perlu)
+const SW_TTL_MS = 24 * 60 * 60 * 1000; // durasi SW 24 jam
+
 for (const d of [DATA, USERS, TMP]) fs.mkdirSync(d, { recursive: true });
 
 // Versi lama web ini cuma punya 1 sesi WA untuk semua orang. Hapus sesi lama itu
@@ -61,15 +63,22 @@ class Sess {
     this.uid = uid;
     this.dir = path.join(USERS, uid);
     this.sessDir = path.join(this.dir, 'session');
+    this.previewDir = path.join(this.dir, 'sw_previews');
     fs.mkdirSync(this.sessDir, { recursive: true });
+    fs.mkdirSync(this.previewDir, { recursive: true });
     this.cfile = path.join(this.dir, 'contacts.json');
     this.pfile = path.join(this.dir, 'privacy.json');
+    this.sfile = path.join(this.dir, 'statuses.json');
     this.list = []; this.byPn = new Map(); this.byLid = new Map(); this.hidden = new Set();
+    this.statuses = [];
+    this.myLid = '';
     this.lastChange = 0; this.version = 0; this.saveTimer = null;
     this.sock = null; this.status = 'idle'; this.pairing = null; this.lastError = ''; this.reconnectTimer = null;
     this.pairTimer = null;
     try { this.list = JSON.parse(fs.readFileSync(this.cfile, 'utf8')).contacts || []; this.reindex(); } catch {}
     try { this.hidden = new Set(JSON.parse(fs.readFileSync(this.pfile, 'utf8')).hidden || []); } catch {}
+    try { this.statuses = JSON.parse(fs.readFileSync(this.sfile, 'utf8')).statuses || []; } catch {}
+    this.cleanupStatuses();
     if (fs.existsSync(path.join(this.sessDir, 'creds.json'))) this.start().catch((e) => (this.lastError = e.message));
   }
   reindex() {
@@ -85,6 +94,69 @@ class Sess {
     }, 2000);
   }
   savePriv() { fs.writeFileSync(this.pfile, JSON.stringify({ hidden: [...this.hidden] })); }
+  saveStatuses() {
+    try { fs.writeFileSync(this.sfile, JSON.stringify({ statuses: this.statuses }, null, 2)); } catch {}
+  }
+
+  cleanupStatuses() {
+    const now = Date.now();
+    const valid = [];
+    let changed = false;
+    for (const item of this.statuses) {
+      if (!item || now >= item.expiresAt) {
+        changed = true;
+        if (item?.previewFile) {
+          const p = path.join(this.previewDir, path.basename(item.previewFile));
+          try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+        }
+      } else {
+        valid.push(item);
+      }
+    }
+    if (changed) {
+      this.statuses = valid;
+      this.saveStatuses();
+    }
+    return this.statuses;
+  }
+
+  addStatusRecord(record) {
+    this.cleanupStatuses();
+    this.statuses.unshift(record);
+    this.saveStatuses();
+  }
+
+  async deleteStatus(id) {
+    this.cleanupStatuses();
+    const idx = this.statuses.findIndex((x) => x.id === id);
+    if (idx === -1) throw new Error('SW tidak ditemukan atau sudah kedaluwarsa (24 jam).');
+    if (this.status !== 'open' || !this.sock) throw new Error('WhatsApp belum terhubung.');
+
+    const target = this.statuses[idx];
+    const myPn = digits(this.sock.user?.id);
+    const delKey = {
+      remoteJid: 'status@broadcast',
+      fromMe: true,
+      id: target.id,
+      participant: target.participant || (myPn ? `${myPn}@s.whatsapp.net` : undefined),
+    };
+
+    const jids = [...new Set([...this.selfJids(), ...(target.statusJidList || [])])];
+    try {
+      await this.sock.sendMessage('status@broadcast', { delete: delKey }, { broadcast: true, statusJidList: jids });
+    } catch (e) {
+      const pnJids = [...new Set([...this.selfJids(), ...jids.filter((j) => j.endsWith('@s.whatsapp.net'))])];
+      if (pnJids.length === jids.length) throw e;
+      await this.sock.sendMessage('status@broadcast', { delete: delKey }, { broadcast: true, statusJidList: pnJids });
+    }
+
+    if (target.previewFile) {
+      const p = path.join(this.previewDir, path.basename(target.previewFile));
+      try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+    }
+    this.statuses.splice(idx, 1);
+    this.saveStatuses();
+  }
 
   upsert(c) {
     let pn = '', lid = '';
@@ -93,6 +165,9 @@ class Sess {
       else if (j.endsWith('@s.whatsapp.net')) pn = digits(j);
     }
     if (!pn && !lid) return;
+    const myPn = digits(this.sock?.user?.id);
+    if (myPn && pn === myPn && lid) this.myLid = lid;
+
     const name = c.name || '';
     const a = pn && this.byPn.get(pn);
     const b = lid && this.byLid.get(lid);
@@ -115,23 +190,52 @@ class Sess {
     if (changed) this.touch();
   }
 
+  async resolveSelfLid() {
+    try {
+      const u = this.sock?.user || {};
+      const credsMe = this.sock?.authState?.creds?.me || {};
+      const myPn = digits(u.id || credsMe.id);
+      const directLid = digits(u.lid || credsMe.lid || this.myLid || (myPn && this.byPn.get(myPn)?.lid));
+      if (directLid) {
+        this.myLid = directLid;
+        return directLid;
+      }
+      if (myPn && this.sock?.onWhatsApp) {
+        const res = await this.sock.onWhatsApp(`${myPn}@s.whatsapp.net`);
+        const foundLid = digits(res?.[0]?.lid);
+        if (foundLid) {
+          this.myLid = foundLid;
+          return foundLid;
+        }
+      }
+    } catch {}
+    return '';
+  }
+
   selfJids() {
     const u = this.sock?.user || {};
-    const out = [];
-    if (u.id) out.push(`${digits(u.id)}@s.whatsapp.net`);
-    if (u.lid) out.push(`${digits(u.lid)}@lid`);
-    return out;
+    const credsMe = this.sock?.authState?.creds?.me || {};
+    const out = new Set();
+    const myPn = digits(u.id || credsMe.id);
+    const myLid = digits(u.lid || credsMe.lid || this.myLid || (myPn && this.byPn.get(myPn)?.lid));
+    // Masukkan PN dan LID pengirim sendiri agar SW selalu muncul di HP pengirim
+    if (myPn) out.add(`${myPn}@s.whatsapp.net`);
+    if (myLid) out.add(`${myLid}@lid`);
+    return [...out];
   }
+
   viewerJids({ pnOnly = false } = {}) {
     const s = new Set();
+    // Prioritaskan JID/LID pengirim sendiri di urutan paling awal (termasuk saat fallback pnOnly)
+    for (const j of this.selfJids()) s.add(j);
     for (const e of this.list) {
       if (this.hidden.has(e.id)) continue;
       if (e.pn) s.add(`${e.pn}@s.whatsapp.net`);
       if (e.lid && !pnOnly) s.add(`${e.lid}@lid`);
     }
-    for (const j of this.selfJids()) if (!pnOnly || j.endsWith('@s.whatsapp.net')) s.add(j);
     return [...s];
   }
+
   readiness() {
     const total = this.list.length;
     const idleMs = Date.now() - this.lastChange;
@@ -154,7 +258,10 @@ class Sess {
     });
     this.sock = s; this.status = 'connecting';
 
-    s.ev.on('creds.update', saveCreds);
+    s.ev.on('creds.update', (upd) => {
+      if (upd?.me?.lid) this.myLid = digits(upd.me.lid);
+      saveCreds(upd);
+    });
     s.ev.on('contacts.upsert', (cs) => cs.forEach((c) => this.upsert(c)));
     s.ev.on('contacts.update', (cs) => cs.forEach((c) => this.upsert(c)));
     s.ev.on('messaging-history.set', ({ contacts }) => (contacts || []).forEach((c) => this.upsert(c)));
@@ -167,6 +274,7 @@ class Sess {
       if (connection === 'open') {
         this.status = 'open'; this.pairing = null; this.lastError = ''; this.lastChange = Date.now();
         clearTimeout(this.pairTimer); this.pairTimer = null;
+        this.resolveSelfLid().catch(() => {});
         setTimeout(() => this.resync().catch(() => {}), 8000);
       } else if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
@@ -191,9 +299,10 @@ class Sess {
     clearTimeout(this.reconnectTimer);
     try { this.sock?.ev?.removeAllListeners(); this.sock?.end?.(); } catch {}
     fs.rmSync(this.sessDir, { recursive: true, force: true }); fs.mkdirSync(this.sessDir, { recursive: true });
-    this.sock = null; this.status = 'idle'; this.pairing = null;
-    this.list = []; this.reindex(); this.hidden.clear();
-    try { fs.rmSync(this.cfile, { force: true }); fs.rmSync(this.pfile, { force: true }); } catch {}
+    fs.rmSync(this.previewDir, { recursive: true, force: true }); fs.mkdirSync(this.previewDir, { recursive: true });
+    this.sock = null; this.status = 'idle'; this.pairing = null; this.myLid = '';
+    this.list = []; this.reindex(); this.hidden.clear(); this.statuses = [];
+    try { fs.rmSync(this.cfile, { force: true }); fs.rmSync(this.pfile, { force: true }); fs.rmSync(this.sfile, { force: true }); } catch {}
     this.version++;
   }
   // Batalkan proses pairing yang lagi jalan (tombol "Batal" / kode basi)
@@ -254,6 +363,11 @@ const getSess = (uid) => {
   if (!s) { s = new Sess(uid); sessions.set(uid, s); }
   return s;
 };
+
+// Pembersihan otomatis SW kedaluwarsa (> 24 jam) tiap 1 menit
+setInterval(() => {
+  for (const s of sessions.values()) s.cleanupStatuses();
+}, 60 * 1000);
 
 // ================= WEB =================
 const app = express();
@@ -331,6 +445,30 @@ app.post('/api/privacy', auth, (req, res) => {
 });
 app.post('/api/privacy/clear', auth, (req, res) => { req.S.hidden.clear(); req.S.savePriv(); res.json({ hidden: 0 }); });
 
+// ================= SW AKTIF & HAPUS SW =================
+app.get('/api/statuses', auth, (req, res) => {
+  const active = req.S.cleanupStatuses();
+  res.json(active.map(({ statusJidList, participant, previewFile, ...safe }) => safe));
+});
+
+app.get('/api/sw-preview/:id', auth, (req, res) => {
+  const active = req.S.cleanupStatuses();
+  const target = active.find((x) => x.id === req.params.id);
+  if (!target?.previewFile) return res.status(404).end();
+  const fullPath = path.join(req.S.previewDir, path.basename(target.previewFile));
+  if (!fs.existsSync(fullPath)) return res.status(404).end();
+  res.sendFile(path.resolve(fullPath));
+});
+
+app.post('/api/statuses/:id/delete', auth, async (req, res) => {
+  try {
+    await req.S.deleteStatus(req.params.id);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
 const upload = multer({ dest: TMP, limits: { fileSize: MAX_MB * 1024 * 1024 } });
 async function resolveDest(sock, target) {
   let n = digits(target);
@@ -368,14 +506,40 @@ app.post('/api/upload', auth, (req, res) => {
       const out = { ok: true, sentTo: dest.split('@')[0] };
 
       if (mode === 'send_status') {
+        await S.resolveSelfLid();
         let jids = S.viewerJids();
-        try { await S.sock.sendMessage('status@broadcast', content, { statusJidList: jids }); }
-        catch (e) {
+        let sentSw;
+        try {
+          sentSw = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
+        } catch (e) {
           const pnJids = S.viewerJids({ pnOnly: true });
           if (pnJids.length === jids.length) throw e;
           jids = pnJids;
-          await S.sock.sendMessage('status@broadcast', content, { statusJidList: jids });
+          sentSw = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
         }
+
+        if (sentSw?.key?.id) {
+          const ext = path.extname(f.originalname || '') || (isVideo ? '.mp4' : '.jpg');
+          const previewFile = `${sentSw.key.id}${ext}`;
+          try {
+            fs.copyFileSync(f.path, path.join(S.previewDir, previewFile));
+          } catch {}
+
+          const now = Date.now();
+          S.addStatusRecord({
+            id: sentSw.key.id,
+            participant: sentSw.key.participant || selfJid,
+            statusJidList: jids,
+            mediaType: isVideo ? 'video' : 'image',
+            caption: caption || '',
+            previewFile,
+            viewers: jids.length,
+            hidden: S.hidden.size,
+            createdAt: now,
+            expiresAt: now + SW_TTL_MS,
+          });
+        }
+
         out.status = { viewers: jids.length, hidden: S.hidden.size };
       }
       res.json(out);
