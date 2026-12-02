@@ -28,6 +28,7 @@ textarea{display:block;resize:vertical}
 button{font:inherit;font-weight:600;font-size:14px;color:#fff;border:0;border-radius:12px;padding:13px 18px;cursor:pointer;background:linear-gradient(135deg,var(--a),#6366f1 60%,var(--b));box-shadow:0 8px 24px -8px rgba(139,92,246,.7);width:100%}
 button.sm{width:auto;padding:8px 13px;font-size:12px}
 button.ghost{background:var(--card);border:1px solid var(--line);box-shadow:none}
+button.danger{background:linear-gradient(135deg,#e11d48,#fb7185);box-shadow:0 6px 18px -6px rgba(251,113,133,.65)}
 button:disabled{opacity:.4;cursor:not-allowed}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
 .mu{color:var(--mu);font-size:13px;line-height:1.5}
@@ -63,9 +64,18 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .mode{border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;display:block}
 .mode input{display:none;margin:0}.mode b{display:block;font-size:14px;margin-bottom:3px}
 .mode:has(input:checked){border-color:var(--a);background:rgba(139,92,246,.12);box-shadow:0 0 0 3px rgba(139,92,246,.15)}
+.badge-prio{display:inline-block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;padding:2px 7px;border-radius:99px;background:linear-gradient(90deg,var(--a),var(--b));color:#fff;margin-left:6px;vertical-align:middle}
 .drop{display:block;width:100%;border:2px dashed var(--line);border-radius:16px;padding:26px 14px;text-align:center;cursor:pointer;margin-bottom:10px;font-size:15px;word-break:break-all}
 .drop:hover,.drop.has{border-color:var(--b)}
 progress{width:100%;height:8px;margin-top:10px;accent-color:var(--a)}
+/* LIST SW SEDANG TAYANG */
+.swlist{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.switem{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.25)}
+.swthumb{width:54px;height:72px;border-radius:10px;object-fit:cover;background:#000;border:1px solid var(--line);flex:none}
+.swmeta{flex:1;min-width:0}
+.swtime{font-size:12px;font-weight:700;color:var(--b);margin-bottom:3px}
+.swcap{font-size:13px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swsub{font-size:11px;color:var(--mu);margin-top:3px}
 footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b{color:var(--tx)}
 .hide{display:none!important}
 </style>
@@ -148,22 +158,34 @@ footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b
     <div class="list" id="clist"></div>
   </section>
 
-  <!-- 4 UPLOAD -->
+  <!-- 4 UPLOAD (PRIORITAS AUTO UPLOAD SW) -->
   <section class="card lock" id="c4">
     <h2><i>4</i>Upload</h2>
     <div class="modes">
-      <label class="mode"><input type="radio" name="mode" value="send" checked><b>📨 Kirim video saja</b><span class="mu">Kirim ke nomor sendiri atau nomor tujuan (tanpa upload SW).</span></label>
-      <label class="mode"><input type="radio" name="mode" value="send_status"><b>🚀 Kirim ke nomor sendiri + Auto Upload SW</b><span class="mu">File asli tanpa kompres, tampil ke kontak (kecuali yang diprivasi).</span></label>
+      <label class="mode"><input type="radio" name="mode" value="send_status" checked><b>🚀 Kirim ke nomor sendiri + Auto Upload SW <span class="badge-prio">Utama</span></b><span class="mu">File asli tanpa kompres, tampil ke nomor sendiri & kontak (kecuali yang diprivasi).</span></label>
+      <label class="mode"><input type="radio" name="mode" value="send"><b>📨 Kirim video saja (Opsional)</b><span class="mu">Kirim ke nomor sendiri atau nomor tujuan (tanpa upload SW).</span></label>
     </div>
-    <div id="tgtBox">
+    <div id="tgtBox" class="hide">
       <input id="tgt" inputmode="numeric" placeholder="Nomor tujuan (kosongkan = nomor sendiri)">
     </div>
     <label class="drop" id="drop" for="file"><span id="dropTx">📁 Pilih video / foto</span></label>
     <input type="file" id="file" accept="video/*,image/*" class="hide">
     <textarea id="cap" rows="2" maxlength="700" placeholder="Caption SW (opsional)"></textarea>
-    <button id="goBtn">Kirim</button>
+    <button id="goBtn">Kirim + Upload SW</button>
     <progress id="prog" class="hide" max="100" value="0"></progress>
     <div id="upMsg" class="mu" style="margin-top:10px"></div>
+  </section>
+
+  <!-- 5 SW SEDANG TAYANG -->
+  <section class="card lock" id="c5">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0"><i>5</i>SW Sedang Tayang</h2>
+      <button class="ghost sm" id="refSwBtn" style="flex:none">🔄 Refresh</button>
+    </div>
+    <p class="mu" style="margin-bottom:10px">SW yang diposting lewat bot otomatis hilang setelah <b>24 jam</b>. Klik <b>Hapus SW</b> untuk menarik SW agar tidak bisa dilihat siapa pun lagi.</p>
+    <div class="swlist" id="swlist">
+      <div class="mu" style="text-align:center;padding:12px">Belum ada SW yang sedang tayang.</div>
+    </div>
   </section>
 </main>
 <footer>© <span id="yr"></span> <b>Vinz Kazuma</b> — Pemilik SW HD</footer>
@@ -174,7 +196,7 @@ const $=(i)=>document.getElementById(i);
 const api=async(p,body)=>{const r=await fetch('/api/'+p,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=='login'){showGate()}if(!r.ok)throw new Error(j.error||'Error');return j};
 $('yr').textContent=new Date().getFullYear();
-let timer=null,cver=-1,contacts=[],S=null,hadPairing=false;
+let timer=null,swTimer=null,cver=-1,contacts=[],statuses=[],S=null,hadPairing=false,swLoaded=false;
 
 /* ---------- TUTORIAL CAROUSEL ---------- */
 const slides=$('slides'),slideEls=[...slides.children];
@@ -189,8 +211,8 @@ $('prevBtn').onclick=()=>goSlide(curSlide()-1);
 $('nextBtn').onclick=()=>goSlide(curSlide()+1);
 updDots();
 
-function showGate(){$('gate').classList.remove('hide');$('app').classList.add('hide');clearInterval(timer)}
-async function boot(){try{S=await api('state');$('gate').classList.add('hide');$('app').classList.remove('hide');render();updDots();timer=setInterval(poll,2000)}catch{showGate()}}
+function showGate(){$('gate').classList.remove('hide');$('app').classList.add('hide');clearInterval(timer);clearInterval(swTimer)}
+async function boot(){try{S=await api('state');$('gate').classList.add('hide');$('app').classList.remove('hide');render();updDots();timer=setInterval(poll,2000);swTimer=setInterval(()=>{if(S?.status==='open')loadStatuses()},30000)}catch{showGate()}}
 async function poll(){try{S=await api('state');render()}catch{}}
 $('gateBtn').onclick=async()=>{$('gateErr').textContent='';try{await api('login',{password:$('pw').value});boot()}catch(e){$('gateErr').textContent=e.message}};
 $('pw').addEventListener('keydown',(e)=>{if(e.key==='Enter'){$('gateBtn').click()}});
@@ -218,9 +240,11 @@ function render(){
   $('total').textContent=c.total;$('lid').textContent=c.withLid;
   $('bar').classList.toggle('full',c.ready);
   $('detectTx').innerHTML=c.ready?'<span class="okk">✅ Semua kontak sudah terdeteksi. Siap upload.</span>':c.total?`Masih membaca kontak… stabil dalam ±${c.secondsToStable}s`:'Menunggu WhatsApp mengirim kontak… coba “Sync ulang” kalau lama.';
-  $('c3').classList.toggle('lock',!c.ready);$('c4').classList.toggle('lock',!c.ready);
+  $('c3').classList.toggle('lock',!c.ready);$('c4').classList.toggle('lock',!c.ready);$('c5').classList.toggle('lock',!on);
   $('hid').textContent=c.hidden;
   if(c.version!==cver&&on){cver=c.version;loadContacts()}
+  if(on&&!swLoaded){swLoaded=true;loadStatuses()}
+  if(!on){swLoaded=false}
 }
 async function loadContacts(){contacts=await api('contacts');drawList()}
 function drawList(){
@@ -235,6 +259,60 @@ $('clist').onclick=async(e)=>{const b=e.target.closest('.tg');if(!b)return;const
   try{const r=await api('privacy',{ids:[c.id],hide:c.hidden});$('hid').textContent=r.hidden}catch{c.hidden=!c.hidden;b.classList.toggle('on',c.hidden)}};
 $('clrBtn').onclick=async()=>{if(!confirm('Tampilkan SW ke semua kontak lagi?'))return;await api('privacy/clear',{});contacts.forEach(x=>x.hidden=false);drawList();poll()};
 
+/* ---------- SW SEDANG TAYANG & HAPUS SW ---------- */
+function remText(exp){
+  const diff=exp-Date.now();
+  if(diff<=0)return 'Kedaluwarsa';
+  const h=Math.floor(diff/3600000),m=Math.floor((diff%3600000)/60000);
+  return `Sisa ${h}j ${m}m`;
+}
+async function loadStatuses(){
+  try{
+    statuses=await api('statuses');
+    drawStatuses();
+  }catch{}
+}
+function drawStatuses(){
+  const box=$('swlist');
+  const now=Date.now();
+  const active=statuses.filter(x=>x.expiresAt>now);
+  if(!active.length){
+    box.innerHTML='<div class="mu" style="text-align:center;padding:12px">Belum ada SW yang sedang tayang.</div>';
+    return;
+  }
+  box.innerHTML=active.map(x=>{
+    const jam=new Date(x.createdAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+    const media=x.mediaType==='video'
+      ?`<video class="swthumb" src="/api/sw-preview/${esc(x.id)}#t=0.1" preload="metadata" muted playsinline></video>`
+      :`<img class="swthumb" src="/api/sw-preview/${esc(x.id)}" alt="SW">`;
+    return `<div class="switem" id="sw-${esc(x.id)}">
+      ${media}
+      <div class="swmeta">
+        <div class="swtime">⏳ ${remText(x.expiresAt)}</div>
+        <div class="swcap">${x.caption?esc(x.caption):'<span class="mu">(Tanpa caption)</span>'}</div>
+        <div class="swsub">${jam} WIB · ${x.viewers||0} penonton (${x.hidden||0} privasi)</div>
+      </div>
+      <button class="danger sm" data-del="${esc(x.id)}">🗑️ Hapus SW</button>
+    </div>`;
+  }).join('');
+}
+$('refSwBtn').onclick=async()=>{$('refSwBtn').disabled=true;await loadStatuses();$('refSwBtn').disabled=false};
+$('swlist').onclick=async(e)=>{
+  const btn=e.target.closest('button[data-del]');
+  if(!btn)return;
+  const id=btn.dataset.del;
+  if(!confirm('Hapus SW ini sekarang? SW akan terhapus di HP kamu dan semua kontak.'))return;
+  btn.disabled=true;btn.textContent='Menghapus…';
+  try{
+    await api(`statuses/${encodeURIComponent(id)}/delete`,{});
+    statuses=statuses.filter(x=>x.id!==id);
+    drawStatuses();
+  }catch(err){
+    alert('Gagal menghapus SW: '+err.message);
+    btn.disabled=false;btn.textContent='🗑️ Hapus SW';
+  }
+};
+
 $('pairBtn').onclick=async()=>{$('loginErr').textContent='';$('pairBtn').disabled=true;
   try{const r=await api('pair',{number:$('num').value,code:'VINZ-KECE'});S.pairing=r;render()}catch(e){$('loginErr').textContent=e.message}$('pairBtn').disabled=false};
 $('cancelBtn').onclick=async()=>{$('cancelBtn').disabled=true;
@@ -243,7 +321,7 @@ $('cancelBtn').onclick=async()=>{$('cancelBtn').disabled=true;
 $('newCodeBtn').onclick=async()=>{const n=S.pairing?.number||$('num').value;$('newCodeBtn').disabled=true;$('loginErr').textContent='';
   try{await api('cancel-pair',{});const r=await api('pair',{number:n,code:'VINZ-KECE'});S.pairing=r;render()}
   catch(e){$('loginErr').textContent=e.message;S.pairing=null;hadPairing=false;poll()}$('newCodeBtn').disabled=false};
-$('outBtn').onclick=async()=>{if(confirm('Keluar dari WhatsApp?')){await api('logout-wa',{});poll()}};
+$('outBtn').onclick=async()=>{if(confirm('Keluar dari WhatsApp?')){await api('logout-wa',{});statuses=[];drawStatuses();poll()}};
 $('resyncBtn').onclick=async()=>{$('resyncBtn').disabled=true;await api('resync',{}).catch(()=>{});setTimeout(()=>($('resyncBtn').disabled=false),5000)};
 
 document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{const m=document.querySelector('input[name=mode]:checked').value;$('tgtBox').classList.toggle('hide',m!=='send');$('goBtn').textContent=m==='send'?'Kirim':'Kirim + Upload SW'});
@@ -257,7 +335,8 @@ $('goBtn').onclick=()=>{
   const x=new XMLHttpRequest();x.open('POST','/api/upload');$('goBtn').disabled=true;$('prog').classList.remove('hide');$('prog').value=0;$('upMsg').textContent='Mengunggah…';
   x.upload.onprogress=(e)=>{if(e.lengthComputable){$('prog').value=e.loaded/e.total*100;if(e.loaded===e.total)$('upMsg').textContent='Diproses & dikirim ke WhatsApp…'}};
   x.onload=()=>{$('goBtn').disabled=false;$('prog').classList.add('hide');let j={};try{j=JSON.parse(x.responseText)}catch{}
-    $('upMsg').innerHTML=x.status===200?`<span class="okk">✅ Terkirim ke +${j.sentTo}${j.status?` · SW diupload ke ${j.status.viewers} penonton (${j.status.hidden} disembunyikan)`:''}</span>`:`<span style="color:var(--bad)">❌ ${esc(j.error||'Gagal')}</span>`};
+    $('upMsg').innerHTML=x.status===200?`<span class="okk">✅ Terkirim ke +${j.sentTo}${j.status?` · SW diupload ke ${j.status.viewers} penonton (${j.status.hidden} disembunyikan)`:''}</span>`:`<span style="color:var(--bad)">❌ ${esc(j.error||'Gagal')}</span>`;
+    if(x.status===200&&m==='send_status')loadStatuses()};
   x.onerror=()=>{$('goBtn').disabled=false;$('upMsg').textContent='❌ Koneksi putus saat upload'};
   x.send(fd)};
 boot();
