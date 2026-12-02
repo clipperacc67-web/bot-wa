@@ -33,6 +33,11 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .mu{color:var(--mu);font-size:13px;line-height:1.5}
 .err{color:var(--bad);font-size:13px;margin-top:8px}.okk{color:var(--ok)}
 .code{font-size:36px;font-weight:800;letter-spacing:6px;text-align:center;padding:18px;border-radius:16px;margin:10px 0;border:1px dashed var(--a);background:rgba(139,92,246,.1);user-select:all;word-break:break-all}
+.steps{list-style:none;padding:0;margin:14px 0 0;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:11px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.2);font-size:14px;line-height:1.5}
+.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:linear-gradient(135deg,var(--a),var(--b))}
+.steps li b{color:var(--b)}
+.steps small{display:block;color:var(--mu);font-size:12px;margin-top:2px}
 .big{font-size:44px;font-weight:800;line-height:1}
 .bar{height:8px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0}
 .bar div{height:100%;width:30%;border-radius:9px;background:linear-gradient(90deg,var(--a),var(--b));animation:s 1.4s infinite ease-in-out}
@@ -81,7 +86,17 @@ footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b
     </div>
     <div id="pairBox" class="hide">
       <div class="code" id="codeTx"></div>
-      <p class="mu" id="pairHint"></p>
+      <p class="mu" style="text-align:center">Ikuti langkah di bawah ini di HP kamu 👇</p>
+      <ol class="steps">
+        <li><div>Buka aplikasi <b>WhatsApp</b> di HP<small>Pakai nomor yang kamu isi tadi.</small></div></li>
+        <li><div>Tap <b>titik tiga ⋮</b> di pojok kanan atas<small>Di iPhone: tap tab <b>Pengaturan</b> di bawah.</small></div></li>
+        <li><div>Pilih <b>Perangkat Tertaut</b></div></li>
+        <li><div>Tap tombol <b>Tautkan Perangkat</b><small>Mungkin diminta sidik jari atau PIN HP, ikuti saja.</small></div></li>
+        <li><div>Tap tulisan <b>Tautkan dengan nomor telepon saja</b><small>Ada di bagian bawah layar. Jangan scan QR.</small></div></li>
+        <li><div>Masukkan kode <b id="stepCode">VINZ-KECE</b> di kotak yang muncul<small id="stepNote">Ketik persis seperti kode di atas.</small></div></li>
+        <li><div>Tunggu beberapa detik sampai status di pojok atas berubah jadi <b>terhubung</b> ✅</div></li>
+      </ol>
+      <p class="mu" style="margin-top:6px">Kode tidak diterima atau kedaluwarsa? Muat ulang halaman ini lalu buat kode baru.</p>
     </div>
     <div id="connected" class="hide">
       <p>✅ Terhubung sebagai <b id="meTx"></b></p>
@@ -142,7 +157,7 @@ function showGate(){$('gate').classList.remove('hide');$('app').classList.add('h
 async function boot(){try{S=await api('state');$('gate').classList.add('hide');$('app').classList.remove('hide');render();timer=setInterval(poll,2000)}catch{showGate()}}
 async function poll(){try{S=await api('state');render()}catch{}}
 $('gateBtn').onclick=async()=>{$('gateErr').textContent='';try{await api('login',{password:$('pw').value});boot()}catch(e){$('gateErr').textContent=e.message}};
-$('pw').onkeydown=(e)=>e.key==='Enter'&&$('gateBtn').click();
+$('pw').addEventListener('keydown',(e)=>{if(e.key==='Enter'){$('gateBtn').click()}});
 
 function render(){
   const on=S.status==='open',c=S.contacts;
@@ -153,9 +168,8 @@ function render(){
   $('connected').classList.toggle('hide',!on);
   if(S.pairing){
     $('codeTx').textContent=S.pairing.code;
-    $('pairHint').innerHTML=S.pairing.usedCustom
-      ?'Buka WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon → masukkan kode <b>VINZ-KECE</b>.'
-      :'Buka WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon → masukkan kode yang tampil di atas.';
+    $('stepCode').textContent=S.pairing.usedCustom?'VINZ-KECE':S.pairing.code;
+    $('stepNote').textContent=S.pairing.usedCustom?'Ketik persis seperti kode di atas.':'Ketik persis seperti kode yang tampil di atas.';
   }
   if(on)$('meTx').textContent='+'+S.me;
   if(S.error&&!on)$('loginErr').textContent=S.error;
