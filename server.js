@@ -23,6 +23,7 @@ const MAX_MB = Number(process.env.MAX_UPLOAD_MB || 200);
 const MAX_USERS = Number(process.env.MAX_USERS || 10);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const STABLE_MS = 15000;
+const PAIR_TTL_MS = 90000; // masa berlaku kode pairing di web (ubah kalau perlu)
 for (const d of [DATA, USERS, TMP]) fs.mkdirSync(d, { recursive: true });
 
 // Versi lama web ini cuma punya 1 sesi WA untuk semua orang. Hapus sesi lama itu
@@ -66,6 +67,7 @@ class Sess {
     this.list = []; this.byPn = new Map(); this.byLid = new Map(); this.hidden = new Set();
     this.lastChange = 0; this.version = 0; this.saveTimer = null;
     this.sock = null; this.status = 'idle'; this.pairing = null; this.lastError = ''; this.reconnectTimer = null;
+    this.pairTimer = null;
     try { this.list = JSON.parse(fs.readFileSync(this.cfile, 'utf8')).contacts || []; this.reindex(); } catch {}
     try { this.hidden = new Set(JSON.parse(fs.readFileSync(this.pfile, 'utf8')).hidden || []); } catch {}
     if (fs.existsSync(path.join(this.sessDir, 'creds.json'))) this.start().catch((e) => (this.lastError = e.message));
@@ -164,6 +166,7 @@ class Sess {
       if (s !== this.sock) return;
       if (connection === 'open') {
         this.status = 'open'; this.pairing = null; this.lastError = ''; this.lastChange = Date.now();
+        clearTimeout(this.pairTimer); this.pairTimer = null;
         setTimeout(() => this.resync().catch(() => {}), 8000);
       } else if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
@@ -176,6 +179,7 @@ class Sess {
           this.status = 'connecting';
           this.reconnectTimer = setTimeout(() => this.start().catch((e) => (this.lastError = e.message)), code === 405 ? 30000 : 3000);
         } else if (this.pairing) {
+          clearTimeout(this.pairTimer); this.pairTimer = null;
           this.lastError = 'Kode pairing kedaluwarsa, buat ulang.'; this.pairing = null;
         }
       }
@@ -183,6 +187,7 @@ class Sess {
     return s;
   }
   wipe() {
+    clearTimeout(this.pairTimer); this.pairTimer = null;
     clearTimeout(this.reconnectTimer);
     try { this.sock?.ev?.removeAllListeners(); this.sock?.end?.(); } catch {}
     fs.rmSync(this.sessDir, { recursive: true, force: true }); fs.mkdirSync(this.sessDir, { recursive: true });
@@ -190,6 +195,14 @@ class Sess {
     this.list = []; this.reindex(); this.hidden.clear();
     try { fs.rmSync(this.cfile, { force: true }); fs.rmSync(this.pfile, { force: true }); } catch {}
     this.version++;
+  }
+  // Batalkan proses pairing yang lagi jalan (tombol "Batal" / kode basi)
+  cancelPair() {
+    clearTimeout(this.pairTimer); this.pairTimer = null;
+    if (this.status === 'open') return;
+    if (this.sock?.authState?.creds?.registered) { this.pairing = null; this.lastError = ''; return; }
+    this.wipe();
+    this.lastError = '';
   }
   async resync() {
     if (this.status !== 'open') return false;
@@ -206,17 +219,31 @@ class Sess {
     if (custom && custom.length !== 8) throw new Error('Kode custom harus tepat 8 huruf/angka');
     if (this.status === 'open') throw new Error('WhatsApp sudah terhubung');
     clearTimeout(this.reconnectTimer);
+    clearTimeout(this.pairTimer); this.pairTimer = null;
+    this.lastError = '';
     const s = await this.start();
     await new Promise((r) => setTimeout(r, 3500));
     let code, usedCustom = Boolean(custom);
-    try { code = await s.requestPairingCode(number, custom || undefined); }
-    catch (e) {
-      if (!custom) throw e;
-      usedCustom = false;
-      code = await s.requestPairingCode(number);
+    try {
+      try { code = await s.requestPairingCode(number, custom || undefined); }
+      catch (e) {
+        if (!custom) throw e;
+        usedCustom = false;
+        code = await s.requestPairingCode(number);
+      }
+    } catch (e) {
+      this.cancelPair(); // bersihkan socket yang nyangkut kalau gagal minta kode
+      throw e;
     }
     code = String(code).match(/.{1,4}/g)?.join('-') || code;
-    this.pairing = { code, number, usedCustom };
+    this.pairing = { code, number, usedCustom, expiresAt: Date.now() + PAIR_TTL_MS };
+    this.pairTimer = setTimeout(() => {
+      this.pairTimer = null;
+      if (this.pairing && this.status !== 'open' && !this.sock?.authState?.creds?.registered) {
+        this.cancelPair();
+        this.lastError = 'Kode pairing kedaluwarsa, buat ulang.';
+      }
+    }, PAIR_TTL_MS);
     return this.pairing;
   }
 }
@@ -273,7 +300,9 @@ app.post('/api/login', (req, res) => {
 app.get('/api/state', auth, (req, res) => {
   const S = req.S, r = S.readiness();
   res.json({
-    owner: 'Vinz Kazuma', status: S.status, pairing: S.pairing, error: S.lastError,
+    owner: 'Vinz Kazuma', status: S.status,
+    pairing: S.pairing && { ...S.pairing, secondsLeft: Math.max(0, Math.ceil((S.pairing.expiresAt - Date.now()) / 1000)) },
+    error: S.lastError,
     me: S.sock?.user ? digits(S.sock.user.id) : null,
     contacts: { total: r.total, withLid: S.list.filter((e) => e.lid).length, hidden: S.hidden.size, ready: r.ready, secondsToStable: r.secondsToStable, version: S.version },
     maxMb: MAX_MB,
@@ -286,6 +315,7 @@ app.post('/api/pair', auth, async (req, res) => {
   try { res.json(await req.S.requestPair(req.body.number, req.body.code)); }
   catch (e) { req.S.lastError = e.message; res.status(400).json({ error: e.message }); }
 });
+app.post('/api/cancel-pair', auth, (req, res) => { req.S.cancelPair(); res.json({ ok: true }); });
 app.post('/api/resync', auth, async (req, res) => res.json({ ok: await req.S.resync() }));
 app.post('/api/logout-wa', auth, async (req, res) => {
   try { await req.S.sock?.logout(); } catch {}
