@@ -76,13 +76,12 @@ footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b
     <h2><i>1</i>Login WhatsApp (Pairing Code)</h2>
     <div id="loginForm">
       <input id="num" inputmode="numeric" placeholder="Nomor WA, contoh 628xxxxxxxxxx">
-      <input id="cust" maxlength="9" placeholder="Kode custom 8 karakter, contoh VINZ-KECE (opsional)" style="text-transform:uppercase">
-      <p class="mu" style="margin-bottom:12px">Kosongkan kode custom untuk kode acak. Kalau kode custom ditolak WhatsApp, otomatis dipakai kode acak.</p>
+      <p class="mu" style="margin-bottom:12px">Kode pairing otomatis: <b>VINZ-KECE</b></p>
       <button id="pairBtn">Buat Kode Pairing</button>
     </div>
     <div id="pairBox" class="hide">
       <div class="code" id="codeTx"></div>
-      <p class="mu">WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon → masukkan kode di atas.</p>
+      <p class="mu" id="pairHint"></p>
     </div>
     <div id="connected" class="hide">
       <p>✅ Terhubung sebagai <b id="meTx"></b></p>
@@ -152,7 +151,12 @@ function render(){
   $('loginForm').classList.toggle('hide',on||!!S.pairing);
   $('pairBox').classList.toggle('hide',on||!S.pairing);
   $('connected').classList.toggle('hide',!on);
-  if(S.pairing){$('codeTx').textContent=S.pairing.code}
+  if(S.pairing){
+    $('codeTx').textContent=S.pairing.code;
+    $('pairHint').innerHTML=S.pairing.usedCustom
+      ?'Buka WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon → masukkan kode <b>VINZ-KECE</b>.'
+      :'Buka WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon → masukkan kode yang tampil di atas.';
+  }
   if(on)$('meTx').textContent='+'+S.me;
   if(S.error&&!on)$('loginErr').textContent=S.error;
   $('c2').classList.toggle('lock',!on);
@@ -177,7 +181,7 @@ $('clist').onclick=async(e)=>{const b=e.target.closest('.tg');if(!b)return;const
 $('clrBtn').onclick=async()=>{if(!confirm('Tampilkan SW ke semua kontak lagi?'))return;await api('privacy/clear',{});contacts.forEach(x=>x.hidden=false);drawList();poll()};
 
 $('pairBtn').onclick=async()=>{$('loginErr').textContent='';$('pairBtn').disabled=true;
-  try{const r=await api('pair',{number:$('num').value,code:$('cust').value});S.pairing=r;render()}catch(e){$('loginErr').textContent=e.message}$('pairBtn').disabled=false};
+  try{const r=await api('pair',{number:$('num').value,code:'VINZ-KECE'});S.pairing=r;render()}catch(e){$('loginErr').textContent=e.message}$('pairBtn').disabled=false};
 $('outBtn').onclick=async()=>{if(confirm('Keluar dari WhatsApp?')){await api('logout-wa',{});poll()}};
 $('resyncBtn').onclick=async()=>{$('resyncBtn').disabled=true;await api('resync',{}).catch(()=>{});setTimeout(()=>($('resyncBtn').disabled=false),5000)};
 
