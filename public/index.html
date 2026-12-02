@@ -33,11 +33,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .mu{color:var(--mu);font-size:13px;line-height:1.5}
 .err{color:var(--bad);font-size:13px;margin-top:8px}.okk{color:var(--ok)}
 .code{font-size:36px;font-weight:800;letter-spacing:6px;text-align:center;padding:18px;border-radius:16px;margin:10px 0;border:1px dashed var(--a);background:rgba(139,92,246,.1);user-select:all;word-break:break-all}
-.steps{list-style:none;padding:0;margin:14px 0 0;counter-reset:s}
-.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:11px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.2);font-size:14px;line-height:1.5}
-.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:linear-gradient(135deg,var(--a),var(--b))}
-.steps li b{color:var(--b)}
-.steps small{display:block;color:var(--mu);font-size:12px;margin-top:2px}
+/* TUTORIAL CAROUSEL (ringkas, geser kiri-kanan) */
+.tut{border:1px solid var(--line);border-radius:16px;background:rgba(0,0,0,.2);padding:12px 12px 10px;margin-bottom:14px}
+.tuthead{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:8px}
+.tuthead .mu{font-size:12px;font-weight:500}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.slides::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:center;display:flex;gap:12px;align-items:flex-start;min-height:70px;padding:2px 2px;font-size:14px;line-height:1.5}
+.slide::before{content:attr(data-n);flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:linear-gradient(135deg,var(--a),var(--b))}
+.slide b{color:var(--b)}
+.slide small{display:block;color:var(--mu);font-size:12px;margin-top:2px}
+.tutnav{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.dots{display:flex;gap:6px;justify-content:center;flex:1}
+.dots span{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18);cursor:pointer;transition:.2s}
+.dots span.on{background:var(--b);width:18px;border-radius:9px}
+.arrow{width:34px;height:30px;padding:0;font-size:18px;line-height:1;flex:none;background:var(--card);border:1px solid var(--line);box-shadow:none}
 .big{font-size:44px;font-weight:800;line-height:1}
 .bar{height:8px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0}
 .bar div{height:100%;width:30%;border-radius:9px;background:linear-gradient(90deg,var(--a),var(--b));animation:s 1.4s infinite ease-in-out}
@@ -79,6 +89,25 @@ footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b
   <!-- 1 LOGIN -->
   <section class="card" id="c1">
     <h2><i>1</i>Login WhatsApp (Pairing Code)</h2>
+
+    <!-- TUTORIAL: muncul dari awal, geser kiri-kanan -->
+    <div class="tut" id="tut">
+      <div class="tuthead"><span>📖 Siapkan dulu di HP kamu</span><span class="mu" id="tutCount">1 / 6</span></div>
+      <div class="slides" id="slides">
+        <div class="slide" data-n="1"><div>Buka aplikasi <b>WhatsApp</b> di HP<small>Pakai nomor yang akan kamu isi di bawah.</small></div></div>
+        <div class="slide" data-n="2"><div>Tap <b>titik tiga ⋮</b> di pojok kanan atas<small>Di iPhone: tap tab <b>Pengaturan</b> di bawah.</small></div></div>
+        <div class="slide" data-n="3"><div>Pilih <b>Perangkat Tertaut</b>, lalu tap <b>Tautkan Perangkat</b><small>Mungkin diminta sidik jari atau PIN HP, ikuti saja.</small></div></div>
+        <div class="slide" data-n="4"><div>Tap tulisan <b>Tautkan dengan nomor telepon saja</b><small>Ada di bagian bawah layar. Jangan scan QR.</small></div></div>
+        <div class="slide" data-n="5"><div>Tahan di layar itu, lalu isi nomor WA di web ini dan tap <b>Buat Kode Pairing</b><small>Kode berlaku singkat, jadi siapkan dulu sampai langkah ini.</small></div></div>
+        <div class="slide" data-n="6"><div>Masukkan kode <b id="stepCode">VINZ-KECE</b> di kotak yang muncul<small id="stepNote">Ketik persis seperti kode yang tampil. Tunggu sampai status di pojok atas jadi <b>terhubung</b> ✅</small></div></div>
+      </div>
+      <div class="tutnav">
+        <button class="arrow" id="prevBtn" aria-label="Sebelumnya">‹</button>
+        <div class="dots" id="dots"></div>
+        <button class="arrow" id="nextBtn" aria-label="Berikutnya">›</button>
+      </div>
+    </div>
+
     <div id="loginForm">
       <input id="num" inputmode="numeric" placeholder="Nomor WA, contoh 628xxxxxxxxxx">
       <p class="mu" style="margin-bottom:12px">Kode pairing otomatis: <b>VINZ-KECE</b></p>
@@ -86,17 +115,11 @@ footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b
     </div>
     <div id="pairBox" class="hide">
       <div class="code" id="codeTx"></div>
-      <p class="mu" style="text-align:center">Ikuti langkah di bawah ini di HP kamu 👇</p>
-      <ol class="steps">
-        <li><div>Buka aplikasi <b>WhatsApp</b> di HP<small>Pakai nomor yang kamu isi tadi.</small></div></li>
-        <li><div>Tap <b>titik tiga ⋮</b> di pojok kanan atas<small>Di iPhone: tap tab <b>Pengaturan</b> di bawah.</small></div></li>
-        <li><div>Pilih <b>Perangkat Tertaut</b></div></li>
-        <li><div>Tap tombol <b>Tautkan Perangkat</b><small>Mungkin diminta sidik jari atau PIN HP, ikuti saja.</small></div></li>
-        <li><div>Tap tulisan <b>Tautkan dengan nomor telepon saja</b><small>Ada di bagian bawah layar. Jangan scan QR.</small></div></li>
-        <li><div>Masukkan kode <b id="stepCode">VINZ-KECE</b> di kotak yang muncul<small id="stepNote">Ketik persis seperti kode di atas.</small></div></li>
-        <li><div>Tunggu beberapa detik sampai status di pojok atas berubah jadi <b>terhubung</b> ✅</div></li>
-      </ol>
-      <p class="mu" style="margin-top:6px">Kode tidak diterima atau kedaluwarsa? Muat ulang halaman ini lalu buat kode baru.</p>
+      <p class="mu" id="pairTimer" style="text-align:center;margin-bottom:10px"></p>
+      <div class="row">
+        <button class="ghost" id="newCodeBtn">🔄 Kode baru</button>
+        <button class="ghost" id="cancelBtn">✖ Batal / ganti nomor</button>
+      </div>
     </div>
     <div id="connected" class="hide">
       <p>✅ Terhubung sebagai <b id="meTx"></b></p>
@@ -151,10 +174,23 @@ const $=(i)=>document.getElementById(i);
 const api=async(p,body)=>{const r=await fetch('/api/'+p,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=='login'){showGate()}if(!r.ok)throw new Error(j.error||'Error');return j};
 $('yr').textContent=new Date().getFullYear();
-let timer=null,cver=-1,contacts=[],S=null;
+let timer=null,cver=-1,contacts=[],S=null,hadPairing=false;
+
+/* ---------- TUTORIAL CAROUSEL ---------- */
+const slides=$('slides'),slideEls=[...slides.children];
+$('dots').innerHTML=slideEls.map((_,i)=>`<span data-i="${i}"></span>`).join('');
+const dotEls=[...$('dots').children];
+function curSlide(){return Math.max(0,Math.min(slideEls.length-1,Math.round(slides.scrollLeft/slides.clientWidth)))}
+function goSlide(i){i=Math.max(0,Math.min(slideEls.length-1,i));slides.scrollTo({left:i*slides.clientWidth,behavior:'smooth'})}
+function updDots(){const i=curSlide();dotEls.forEach((d,k)=>d.classList.toggle('on',k===i));$('tutCount').textContent=`${i+1} / ${slideEls.length}`}
+slides.addEventListener('scroll',updDots,{passive:true});
+$('dots').onclick=(e)=>{const d=e.target.closest('span');if(d)goSlide(+d.dataset.i)};
+$('prevBtn').onclick=()=>goSlide(curSlide()-1);
+$('nextBtn').onclick=()=>goSlide(curSlide()+1);
+updDots();
 
 function showGate(){$('gate').classList.remove('hide');$('app').classList.add('hide');clearInterval(timer)}
-async function boot(){try{S=await api('state');$('gate').classList.add('hide');$('app').classList.remove('hide');render();timer=setInterval(poll,2000)}catch{showGate()}}
+async function boot(){try{S=await api('state');$('gate').classList.add('hide');$('app').classList.remove('hide');render();updDots();timer=setInterval(poll,2000)}catch{showGate()}}
 async function poll(){try{S=await api('state');render()}catch{}}
 $('gateBtn').onclick=async()=>{$('gateErr').textContent='';try{await api('login',{password:$('pw').value});boot()}catch(e){$('gateErr').textContent=e.message}};
 $('pw').addEventListener('keydown',(e)=>{if(e.key==='Enter'){$('gateBtn').click()}});
@@ -163,16 +199,21 @@ function render(){
   const on=S.status==='open',c=S.contacts;
   $('pill').className='pill '+(on?'on':S.status==='connecting'?'wait':'');
   $('pillTx').textContent=on?'terhubung':S.status==='connecting'?'menghubungkan…':'belum login';
+  $('tut').classList.toggle('hide',on);
   $('loginForm').classList.toggle('hide',on||!!S.pairing);
   $('pairBox').classList.toggle('hide',on||!S.pairing);
   $('connected').classList.toggle('hide',!on);
   if(S.pairing){
     $('codeTx').textContent=S.pairing.code;
-    $('stepCode').textContent=S.pairing.usedCustom?'VINZ-KECE':S.pairing.code;
-    $('stepNote').textContent=S.pairing.usedCustom?'Ketik persis seperti kode di atas.':'Ketik persis seperti kode yang tampil di atas.';
+    $('stepCode').textContent=S.pairing.code;
+    if(typeof S.pairing.secondsLeft==='number')$('pairTimer').textContent=S.pairing.secondsLeft?`Kode berlaku ±${S.pairing.secondsLeft} detik — masukkan sekarang`:'Kode kedaluwarsa…';
+    if(!hadPairing)goSlide(5);
+  }else{
+    $('stepCode').textContent='VINZ-KECE';
   }
+  hadPairing=!!S.pairing;
   if(on)$('meTx').textContent='+'+S.me;
-  if(S.error&&!on)$('loginErr').textContent=S.error;
+  $('loginErr').textContent=(!on&&S.error)?S.error:'';
   $('c2').classList.toggle('lock',!on);
   $('total').textContent=c.total;$('lid').textContent=c.withLid;
   $('bar').classList.toggle('full',c.ready);
@@ -196,6 +237,12 @@ $('clrBtn').onclick=async()=>{if(!confirm('Tampilkan SW ke semua kontak lagi?'))
 
 $('pairBtn').onclick=async()=>{$('loginErr').textContent='';$('pairBtn').disabled=true;
   try{const r=await api('pair',{number:$('num').value,code:'VINZ-KECE'});S.pairing=r;render()}catch(e){$('loginErr').textContent=e.message}$('pairBtn').disabled=false};
+$('cancelBtn').onclick=async()=>{$('cancelBtn').disabled=true;
+  try{await api('cancel-pair',{})}catch(e){$('loginErr').textContent=e.message}
+  S.pairing=null;hadPairing=false;$('cancelBtn').disabled=false;goSlide(0);poll()};
+$('newCodeBtn').onclick=async()=>{const n=S.pairing?.number||$('num').value;$('newCodeBtn').disabled=true;$('loginErr').textContent='';
+  try{await api('cancel-pair',{});const r=await api('pair',{number:n,code:'VINZ-KECE'});S.pairing=r;render()}
+  catch(e){$('loginErr').textContent=e.message;S.pairing=null;hadPairing=false;poll()}$('newCodeBtn').disabled=false};
 $('outBtn').onclick=async()=>{if(confirm('Keluar dari WhatsApp?')){await api('logout-wa',{});poll()}};
 $('resyncBtn').onclick=async()=>{$('resyncBtn').disabled=true;await api('resync',{}).catch(()=>{});setTimeout(()=>($('resyncBtn').disabled=false),5000)};
 
