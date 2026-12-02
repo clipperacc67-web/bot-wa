@@ -10,8 +10,6 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
-  generateWAMessageFromContent,
-  proto,
 } from '@whiskeysockets/baileys';
 
 const createSocket = makeWASocket.default || makeWASocket;
@@ -128,59 +126,49 @@ class Sess {
     this.saveStatuses();
   }
 
-  async deleteStatus(id) {
+  async deleteStatus(id, { force = false } = {}) {
     this.cleanupStatuses();
     const idx = this.statuses.findIndex((x) => x.id === id);
     if (idx === -1) throw new Error('SW tidak ditemukan atau sudah kedaluwarsa (24 jam).');
-    if (this.status !== 'open' || !this.sock) throw new Error('WhatsApp belum terhubung.');
-
     const target = this.statuses[idx];
-    const myPn = digits(this.sock.user?.id);
-    const selfJid = `${myPn}@s.whatsapp.net`;
-    const revokeType = proto?.Message?.ProtocolMessage?.Type?.REVOKE ?? 0;
 
-    // Key asli status@broadcast outgoing (fromMe: true, tanpa participant agar tidak ditolak 406)
-    const cleanKey = {
-      remoteJid: 'status@broadcast',
-      fromMe: true,
-      id: target.id,
-    };
+    // force = true -> cuma hapus dari daftar panel (tanpa menarik SW di WhatsApp)
+    if (!force) {
+      if (this.status !== 'open' || !this.sock) throw new Error('WhatsApp belum terhubung.');
+      await this.resolveSelfLid();
 
-    // Kirim REVOKE langsung lewat relayMessage tanpa atribut edit="7"
-    const sendRevoke = async (keyObj, recipientJids) => {
-      const msg = generateWAMessageFromContent(
-        'status@broadcast',
-        { protocolMessage: { key: keyObj, type: revokeType } },
-        { userJid: selfJid }
-      );
-      await this.sock.relayMessage('status@broadcast', msg.message, {
-        messageId: msg.key.id,
-        statusJidList: recipientJids,
-      });
-    };
+      const selfJid = `${digits(this.sock.user?.id)}@s.whatsapp.net`;
+      // Key asli SW yang kita kirim (outgoing -> fromMe: true)
+      const key = { remoteJid: 'status@broadcast', fromMe: true, id: target.id };
 
-    const allJids = [...new Set([...this.selfJids(), ...(target.statusJidList || [])])];
-    const pnOnlyJids = [...new Set([...this.selfJids(), ...allJids.filter((j) => j.endsWith('@s.whatsapp.net'))])];
+      const allJids = [...new Set([...this.selfJids(), ...(target.statusJidList || [])])];
+      const pnOnly = allJids.filter((j) => j.endsWith('@s.whatsapp.net'));
 
-    try {
-      await sendRevoke(cleanKey, allJids);
-    } catch (e1) {
-      if (pnOnlyJids.length !== allJids.length) {
+      // Pakai sendMessage({ delete }) supaya Baileys otomatis memasang atribut edit="7"
+      // (tanpa atribut ini WhatsApp mengabaikan / menolak REVOKE untuk status@broadcast).
+      const attempts = [{ key, jids: allJids }];
+      if (pnOnly.length && pnOnly.length !== allJids.length) attempts.push({ key, jids: pnOnly });
+      attempts.push({ key: { ...key, participant: selfJid }, jids: pnOnly.length ? pnOnly : allJids });
+
+      let lastErr = null, ok = false;
+      for (const a of attempts) {
         try {
-          await sendRevoke(cleanKey, pnOnlyJids);
-        } catch {
-          await sendRevoke({ ...cleanKey, participant: selfJid }, pnOnlyJids);
+          await this.sock.sendMessage('status@broadcast', { delete: a.key }, { statusJidList: a.jids, broadcast: true });
+          ok = true; break;
+        } catch (e) {
+          lastErr = e;
+          console.error('[DELETE SW] percobaan gagal:', e?.message || e);
         }
-      } else {
-        await sendRevoke({ ...cleanKey, participant: selfJid }, allJids);
       }
+      if (!ok) throw new Error('Gagal menarik SW dari WhatsApp: ' + (lastErr?.message || 'tidak diketahui'));
     }
 
     if (target.previewFile) {
       const p = path.join(this.previewDir, path.basename(target.previewFile));
       try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
     }
-    this.statuses.splice(idx, 1);
+    const i2 = this.statuses.findIndex((x) => x.id === id);
+    if (i2 !== -1) this.statuses.splice(i2, 1);
     this.saveStatuses();
   }
 
@@ -488,7 +476,7 @@ app.get('/api/sw-preview/:id', auth, (req, res) => {
 
 app.post('/api/statuses/:id/delete', auth, async (req, res) => {
   try {
-    await req.S.deleteStatus(req.params.id);
+    await req.S.deleteStatus(req.params.id, { force: req.body?.force === true });
     res.json({ ok: true });
   } catch (e) {
     res.status(400).json({ error: e.message });
