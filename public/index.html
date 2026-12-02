@@ -308,7 +308,14 @@ $('swlist').onclick=async(e)=>{
     statuses=statuses.filter(x=>x.id!==id);
     drawStatuses();
   }catch(err){
-    alert('Gagal menghapus SW: '+err.message);
+    if(confirm('Gagal menarik SW dari WhatsApp:\n'+err.message+'\n\nHapus dari daftar panel saja? (SW di WhatsApp TIDAK ikut terhapus, hapus manual lewat HP)')){
+      try{
+        await api(`statuses/${encodeURIComponent(id)}/delete`,{force:true});
+        statuses=statuses.filter(x=>x.id!==id);
+        drawStatuses();
+        return;
+      }catch(e2){alert('Gagal: '+e2.message)}
+    }
     btn.disabled=false;btn.textContent='🗑️ Hapus SW';
   }
 };
