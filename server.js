@@ -10,6 +10,8 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  generateWAMessageFromContent,
+  proto,
 } from '@whiskeysockets/baileys';
 
 const createSocket = makeWASocket.default || makeWASocket;
@@ -134,20 +136,44 @@ class Sess {
 
     const target = this.statuses[idx];
     const myPn = digits(this.sock.user?.id);
-    const delKey = {
+    const selfJid = `${myPn}@s.whatsapp.net`;
+    const revokeType = proto?.Message?.ProtocolMessage?.Type?.REVOKE ?? 0;
+
+    // Key asli status@broadcast outgoing (fromMe: true, tanpa participant agar tidak ditolak 406)
+    const cleanKey = {
       remoteJid: 'status@broadcast',
       fromMe: true,
       id: target.id,
-      participant: target.participant || (myPn ? `${myPn}@s.whatsapp.net` : undefined),
     };
 
-    const jids = [...new Set([...this.selfJids(), ...(target.statusJidList || [])])];
+    // Kirim REVOKE langsung lewat relayMessage tanpa atribut edit="7"
+    const sendRevoke = async (keyObj, recipientJids) => {
+      const msg = generateWAMessageFromContent(
+        'status@broadcast',
+        { protocolMessage: { key: keyObj, type: revokeType } },
+        { userJid: selfJid }
+      );
+      await this.sock.relayMessage('status@broadcast', msg.message, {
+        messageId: msg.key.id,
+        statusJidList: recipientJids,
+      });
+    };
+
+    const allJids = [...new Set([...this.selfJids(), ...(target.statusJidList || [])])];
+    const pnOnlyJids = [...new Set([...this.selfJids(), ...allJids.filter((j) => j.endsWith('@s.whatsapp.net'))])];
+
     try {
-      await this.sock.sendMessage('status@broadcast', { delete: delKey }, { broadcast: true, statusJidList: jids });
-    } catch (e) {
-      const pnJids = [...new Set([...this.selfJids(), ...jids.filter((j) => j.endsWith('@s.whatsapp.net'))])];
-      if (pnJids.length === jids.length) throw e;
-      await this.sock.sendMessage('status@broadcast', { delete: delKey }, { broadcast: true, statusJidList: pnJids });
+      await sendRevoke(cleanKey, allJids);
+    } catch (e1) {
+      if (pnOnlyJids.length !== allJids.length) {
+        try {
+          await sendRevoke(cleanKey, pnOnlyJids);
+        } catch {
+          await sendRevoke({ ...cleanKey, participant: selfJid }, pnOnlyJids);
+        }
+      } else {
+        await sendRevoke({ ...cleanKey, participant: selfJid }, allJids);
+      }
     }
 
     if (target.previewFile) {
