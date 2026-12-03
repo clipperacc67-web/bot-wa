@@ -588,6 +588,8 @@ async function sendDirect(sock, dest, content) {
   }
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function sendStatusResilient(S, content) {
   await S.resolveSelfLid();
   const fullRaw = S.viewerJids();
@@ -602,16 +604,35 @@ async function sendStatusResilient(S, content) {
     if (pn.length && pn.length !== full.jids.length) tries.push(pn);
   }
 
+  // Pantau ACK dari server WhatsApp: Baileys TIDAK melempar error kalau server menolak SW,
+  // jadi tanpa ini bot bisa bilang "berhasil" padahal SW tidak pernah tayang.
+  const acks = new Map();
+  const onAck = (node) => { try { if (node?.attrs?.id) acks.set(node.attrs.id, node.attrs); } catch {} };
+  S.sock.ws?.on?.('CB:ack,class:message', onAck);
+
   const errs = [];
-  for (const jids of tries) {
-    if (S.status !== 'open') break;
-    try {
-      const sent = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
-      return { sent, jids, skipped: full.dropped };
-    } catch (e) {
-      errs.push(e);
-      console.error(`[SW] gagal (penerima=${jids.length}):`, e?.stack || e?.message || e);
+  try {
+    for (const jids of tries) {
+      if (S.status !== 'open') break;
+      try {
+        // Reset memori sender-key status: kalau percobaan sebelumnya gagal di tengah jalan, bot mengira
+        // kunci sudah dibagikan ke penonton sehingga SW tidak bisa dibuka (tidak muncul sama sekali).
+        try { await S.sock.authState.keys.set({ 'sender-key-memory': { 'status@broadcast': null } }); } catch {}
+
+        const sent = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
+        const id = sent?.key?.id;
+        for (let i = 0; i < 30 && id && !acks.has(id); i++) await sleep(300);
+        const ack = id ? acks.get(id) : null;
+        console.log(`[SW] terkirim id=${id} penerima=${jids.length} ack=${ack ? JSON.stringify(ack) : 'belum ada'}`);
+        if (ack?.error) throw new Error(`Ditolak server WhatsApp (kode ${ack.error})`);
+        return { sent, jids, skipped: full.dropped, acked: !!ack };
+      } catch (e) {
+        errs.push(e);
+        console.error(`[SW] gagal (penerima=${jids.length}):`, e?.stack || e?.message || e);
+      }
     }
+  } finally {
+    try { S.sock.ws?.off?.('CB:ack,class:message', onAck); } catch {}
   }
   // Tampilkan error PERTAMA (penyebab asli), bukan error percobaan terakhir
   throw errs[0] || new Error('WhatsApp tidak terhubung');
@@ -654,8 +675,8 @@ app.post('/api/upload', auth, (req, res) => {
 
       if (mode === 'send_status') {
         let jids, sentSw;
-        let skipped = 0;
-        try { ({ sent: sentSw, jids, skipped } = await sendStatusResilient(S, content)); }
+        let skipped = 0, acked = false;
+        try { ({ sent: sentSw, jids, skipped, acked } = await sendStatusResilient(S, content)); }
         catch (e) { throw stageErr('kirim SW', e); }
 
         if (sentSw?.key?.id) {
@@ -680,7 +701,7 @@ app.post('/api/upload', auth, (req, res) => {
           });
         }
 
-        out.status = { viewers: jids.length, hidden: S.hidden.size, skipped };
+        out.status = { viewers: jids.length, hidden: S.hidden.size, skipped, acked };
       }
       res.json(out);
     } catch (e) {
