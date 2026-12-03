@@ -2,6 +2,7 @@ import './patch-baileys.js';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { execFile } from 'child_process';
 import express from 'express';
 import multer from 'multer';
 import pino from 'pino';
@@ -384,6 +385,7 @@ setInterval(() => {
 }, 60 * 1000);
 
 // ================= WEB =================
+
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json());
@@ -483,6 +485,46 @@ app.post('/api/statuses/:id/delete', auth, async (req, res) => {
   }
 });
 
+// ================= NORMALISASI VIDEO (biar bisa diputar di WhatsApp) =================
+// WhatsApp cuma bisa memutar MP4 dengan video H.264 (yuv420p) + audio AAC.
+// Video dari iPhone (HEVC), .mov, .webm, atau 10-bit/HDR sering "tidak dapat memuat video ini".
+// - Kalau sudah H.264 yuv420p (+AAC/tanpa audio): cuma di-remux (tanpa re-encode, kualitas tetap 100%).
+// - Kalau tidak: di-convert ke H.264 CRF 17 (hampir tanpa kehilangan kualitas).
+let FFMPEG = 'ffmpeg';
+try { const m = await import('ffmpeg-static'); if (m.default) FFMPEG = m.default; } catch {}
+
+const runFfmpeg = (args, timeout = 10 * 60 * 1000) => new Promise((resolve, reject) => {
+  execFile(FFMPEG, args, { timeout, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) => {
+    if (err && !String(stderr || '').includes('Stream #')) return reject(new Error('ffmpeg gagal: ' + (err.message || err)));
+    resolve(String(stderr || ''));
+  });
+});
+
+async function normalizeVideo(input) {
+  const out = `${input}.wa.mp4`;
+  let info = '';
+  try { info = await runFfmpeg(['-hide_banner', '-i', input]); } catch (e) { info = ''; }
+  const vLine = (info.match(/Stream #.*Video:.*/) || [''])[0];
+  const aLine = (info.match(/Stream #.*Audio:.*/) || [''])[0];
+  const videoOk = /Video:\s*h264/i.test(vLine) && /yuv420p(?!\d)/i.test(vLine) && !/10le|10be/i.test(vLine);
+  const audioOk = !aLine || /Audio:\s*aac/i.test(aLine);
+  const base = ['-hide_banner', '-y', '-i', input, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-map_metadata', '-1'];
+  try {
+    if (videoOk) {
+      await runFfmpeg([...base, '-c:v', 'copy', ...(audioOk ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '160k']), '-movflags', '+faststart', out]);
+    } else {
+      await runFfmpeg([...base, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
+        '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+    }
+    if (!fs.existsSync(out) || fs.statSync(out).size < 1024) throw new Error('hasil convert kosong');
+    return { path: out, converted: !videoOk };
+  } catch (e) {
+    try { fs.unlinkSync(out); } catch {}
+    console.error('[VIDEO] normalisasi gagal, pakai file asli:', e.message);
+    return { path: input, converted: false };
+  }
+}
+
 const upload = multer({ dest: TMP, limits: { fileSize: MAX_MB * 1024 * 1024 } });
 async function resolveDest(sock, target) {
   let n = digits(target);
@@ -493,10 +535,74 @@ async function resolveDest(sock, target) {
   return r[0].jid || `${n}@s.whatsapp.net`;
 }
 
+// ================= PENGIRIMAN TAHAN ERROR "No sessions" =================
+// "No sessions" = ada perangkat penerima yang sesi enkripsinya belum ada di bot (libsignal).
+// Penanganan: (1) retry dengan daftar penerima lebih kecil, (2) "pemanasan" sesi per batch kecil
+// lalu kirim ulang, (3) kirim ke chat sendiri tidak lagi menggagalkan upload SW.
+const isSessionErr = (e) => /no sessions?|session/i.test(String(e?.message || e));
+const chunk = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
+const stageErr = (label, e) => { const x = new Error(`[${label}] ${e?.message || e}`); x.cause = e; return x; };
+
+// Ambil sesi enkripsi tiap kontak dalam batch kecil (best-effort, tidak pernah melempar error).
+async function warmSessions(sock, jids) {
+  let warmed = 0;
+  try {
+    if (typeof sock.getUSyncDevices !== 'function' || typeof sock.assertSessions !== 'function') return 0;
+    const pn = jids.filter((j) => j.endsWith('@s.whatsapp.net'));
+    for (const part of chunk(pn, 40)) {
+      try {
+        const devs = await sock.getUSyncDevices(part, false, false);
+        const devJids = (devs || []).map((d) => d.jid || `${d.user}${d.device ? ':' + d.device : ''}@s.whatsapp.net`);
+        if (devJids.length) { await sock.assertSessions(devJids, false); warmed += devJids.length; }
+      } catch (e) { console.error('[WARM] batch gagal:', e?.message || e); }
+    }
+  } catch {}
+  return warmed;
+}
+
+async function sendDirect(sock, dest, content) {
+  try { return await sock.sendMessage(dest, content); }
+  catch (e) {
+    if (!isSessionErr(e)) throw e;
+    console.error('[KIRIM] No sessions, refresh sesi lalu coba lagi:', e?.message || e);
+    try { await sock.assertSessions?.([dest], true); } catch {}
+    return await sock.sendMessage(dest, content);
+  }
+}
+
+async function sendStatusResilient(S, content) {
+  await S.resolveSelfLid();
+  const full = S.viewerJids();
+  const pnOnly = S.viewerJids({ pnOnly: true });
+  const diff = pnOnly.length !== full.length;
+  const tries = [{ jids: full, warm: false }];
+  if (diff) tries.push({ jids: pnOnly, warm: false });
+  tries.push({ jids: diff ? pnOnly : full, warm: true });
+  if (diff) tries.push({ jids: full, warm: true });
+
+  let lastErr = null;
+  for (const t of tries) {
+    if (S.status !== 'open') break;
+    try {
+      if (t.warm) {
+        const n = await warmSessions(S.sock, t.jids);
+        console.log(`[SW] pemanasan sesi: ${n} perangkat`);
+      }
+      const sent = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: t.jids });
+      return { sent, jids: t.jids };
+    } catch (e) {
+      lastErr = e;
+      console.error(`[SW] gagal (warm=${t.warm}, penerima=${t.jids.length}):`, e?.stack || e?.message || e);
+    }
+  }
+  throw lastErr || new Error('WhatsApp tidak terhubung');
+}
+
 app.post('/api/upload', auth, (req, res) => {
   upload.single('file')(req, res, async (err) => {
     const f = req.file, S = req.S;
-    const done = () => f && fs.unlink(f.path, () => {});
+    let sendPath = null;
+    const done = () => { if (f) fs.unlink(f.path, () => {}); if (sendPath && sendPath !== f?.path) fs.unlink(sendPath, () => {}); };
     try {
       if (err) throw new Error(err.code === 'LIMIT_FILE_SIZE' ? `File melebihi ${MAX_MB} MB` : err.message);
       if (!f) throw new Error('File belum dipilih');
@@ -506,9 +612,11 @@ app.post('/api/upload', auth, (req, res) => {
       if (!isVideo && !f.mimetype.startsWith('image/')) throw new Error('Hanya video/foto');
       const { mode, target } = req.body;
       const caption = String(req.body.caption || '').slice(0, 700) || undefined;
+      sendPath = f.path;
+      if (isVideo) sendPath = (await normalizeVideo(f.path)).path;
       const content = isVideo
-        ? { video: { url: f.path }, mimetype: 'video/mp4', caption }
-        : { image: { url: f.path }, mimetype: f.mimetype, caption };
+        ? { video: { url: sendPath }, mimetype: 'video/mp4', caption }
+        : { image: { url: sendPath }, mimetype: f.mimetype, caption };
       const selfJid = `${digits(S.sock.user.id)}@s.whatsapp.net`;
 
       let dest;
@@ -516,27 +624,25 @@ app.post('/api/upload', auth, (req, res) => {
       else if (mode === 'send_status') dest = selfJid;
       else throw new Error('Mode tidak valid');
 
-      await S.sock.sendMessage(dest, content);
+      if (mode === 'send') {
+        try { await sendDirect(S.sock, dest, content); } catch (e) { throw stageErr('kirim ke chat', e); }
+      } else {
+        // Mode SW: salinan ke chat sendiri hanya bonus, kalau gagal tidak boleh menggagalkan SW
+        try { await sendDirect(S.sock, dest, content); }
+        catch (e) { console.error('[UPLOAD] salinan ke chat sendiri gagal (dilewati):', e?.message || e); }
+      }
       const out = { ok: true, sentTo: dest.split('@')[0] };
 
       if (mode === 'send_status') {
-        await S.resolveSelfLid();
-        let jids = S.viewerJids();
-        let sentSw;
-        try {
-          sentSw = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
-        } catch (e) {
-          const pnJids = S.viewerJids({ pnOnly: true });
-          if (pnJids.length === jids.length) throw e;
-          jids = pnJids;
-          sentSw = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
-        }
+        let jids, sentSw;
+        try { ({ sent: sentSw, jids } = await sendStatusResilient(S, content)); }
+        catch (e) { throw stageErr('kirim SW', e); }
 
         if (sentSw?.key?.id) {
-          const ext = path.extname(f.originalname || '') || (isVideo ? '.mp4' : '.jpg');
+          const ext = isVideo ? '.mp4' : (path.extname(f.originalname || '') || '.jpg');
           const previewFile = `${sentSw.key.id}${ext}`;
           try {
-            fs.copyFileSync(f.path, path.join(S.previewDir, previewFile));
+            fs.copyFileSync(sendPath, path.join(S.previewDir, previewFile));
           } catch {}
 
           const now = Date.now();
