@@ -385,7 +385,6 @@ setInterval(() => {
 }, 60 * 1000);
 
 // ================= WEB =================
-
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json());
@@ -543,21 +542,40 @@ const isSessionErr = (e) => /no sessions?|session/i.test(String(e?.message || e)
 const chunk = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
 const stageErr = (label, e) => { const x = new Error(`[${label}] ${e?.message || e}`); x.cause = e; return x; };
 
-// Ambil sesi enkripsi tiap kontak dalam batch kecil (best-effort, tidak pernah melempar error).
-async function warmSessions(sock, jids) {
-  let warmed = 0;
+// Cek sesi enkripsi tiap kontak dalam batch kecil SEBELUM kirim SW.
+// Kontak yang sesinya tidak bisa dibuat (akun hilang/prekey bermasalah) dibuang dari daftar penerima,
+// supaya satu kontak bermasalah tidak menggagalkan seluruh SW ("No sessions" / "Timed Out").
+// Best-effort: kalau API tidak tersedia atau error, daftar asli dipakai apa adanya.
+async function filterSendable(sock, jids) {
   try {
-    if (typeof sock.getUSyncDevices !== 'function' || typeof sock.assertSessions !== 'function') return 0;
-    const pn = jids.filter((j) => j.endsWith('@s.whatsapp.net'));
-    for (const part of chunk(pn, 40)) {
-      try {
-        const devs = await sock.getUSyncDevices(part, false, false);
-        const devJids = (devs || []).map((d) => d.jid || `${d.user}${d.device ? ':' + d.device : ''}@s.whatsapp.net`);
-        if (devJids.length) { await sock.assertSessions(devJids, false); warmed += devJids.length; }
-      } catch (e) { console.error('[WARM] batch gagal:', e?.message || e); }
+    const repo = sock.signalRepository;
+    if (!repo?.jidToSignalProtocolAddress || typeof sock.getUSyncDevices !== 'function' || typeof sock.assertSessions !== 'function') {
+      return { jids, dropped: 0, checked: false };
     }
-  } catch {}
-  return warmed;
+    const userKey = (j) => String(j).split('@')[0].split(':')[0];
+    const bad = new Set();
+    for (const server of ['s.whatsapp.net', 'lid']) {
+      const group = jids.filter((j) => j.endsWith('@' + server));
+      for (const part of chunk(group, 40)) {
+        try {
+          const devs = await sock.getUSyncDevices(part, false, false);
+          const devJids = (devs || []).map((d) => d.jid || `${d.user}${d.device ? ':' + d.device : ''}@${server}`);
+          if (!devJids.length) continue;
+          await sock.assertSessions(devJids, false);
+          const addrs = devJids.map((j) => String(repo.jidToSignalProtocolAddress(j)));
+          const have = await sock.authState.keys.get('session', addrs);
+          devJids.forEach((dj, i) => { if (!have?.[addrs[i]]) bad.add(userKey(dj)); });
+        } catch (e) { console.error('[CEK SESI] batch dilewati:', e?.message || e); }
+      }
+    }
+    const out = jids.filter((j) => !bad.has(userKey(j)));
+    if (!out.length) return { jids, dropped: 0, checked: false };
+    console.log(`[CEK SESI] ${out.length}/${jids.length} penerima siap, ${jids.length - out.length} dilewati`);
+    return { jids: out, dropped: jids.length - out.length, checked: true };
+  } catch (e) {
+    console.error('[CEK SESI] gagal, pakai daftar asli:', e?.message || e);
+    return { jids, dropped: 0, checked: false };
+  }
 }
 
 async function sendDirect(sock, dest, content) {
@@ -572,30 +590,31 @@ async function sendDirect(sock, dest, content) {
 
 async function sendStatusResilient(S, content) {
   await S.resolveSelfLid();
-  const full = S.viewerJids();
-  const pnOnly = S.viewerJids({ pnOnly: true });
-  const diff = pnOnly.length !== full.length;
-  const tries = [{ jids: full, warm: false }];
-  if (diff) tries.push({ jids: pnOnly, warm: false });
-  tries.push({ jids: diff ? pnOnly : full, warm: true });
-  if (diff) tries.push({ jids: full, warm: true });
+  const fullRaw = S.viewerJids();
+  const pnRaw = S.viewerJids({ pnOnly: true });
 
-  let lastErr = null;
-  for (const t of tries) {
+  // Bersihkan penerima bermasalah dulu, baru kirim (maks 2 percobaan supaya tidak menunggu lama)
+  const full = await filterSendable(S.sock, fullRaw);
+  const tries = [full.jids];
+  if (pnRaw.length !== fullRaw.length) {
+    const fullSet = new Set(full.jids);
+    const pn = pnRaw.filter((j) => !full.checked || fullSet.has(j));
+    if (pn.length && pn.length !== full.jids.length) tries.push(pn);
+  }
+
+  const errs = [];
+  for (const jids of tries) {
     if (S.status !== 'open') break;
     try {
-      if (t.warm) {
-        const n = await warmSessions(S.sock, t.jids);
-        console.log(`[SW] pemanasan sesi: ${n} perangkat`);
-      }
-      const sent = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: t.jids });
-      return { sent, jids: t.jids };
+      const sent = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
+      return { sent, jids, skipped: full.dropped };
     } catch (e) {
-      lastErr = e;
-      console.error(`[SW] gagal (warm=${t.warm}, penerima=${t.jids.length}):`, e?.stack || e?.message || e);
+      errs.push(e);
+      console.error(`[SW] gagal (penerima=${jids.length}):`, e?.stack || e?.message || e);
     }
   }
-  throw lastErr || new Error('WhatsApp tidak terhubung');
+  // Tampilkan error PERTAMA (penyebab asli), bukan error percobaan terakhir
+  throw errs[0] || new Error('WhatsApp tidak terhubung');
 }
 
 app.post('/api/upload', auth, (req, res) => {
@@ -635,7 +654,8 @@ app.post('/api/upload', auth, (req, res) => {
 
       if (mode === 'send_status') {
         let jids, sentSw;
-        try { ({ sent: sentSw, jids } = await sendStatusResilient(S, content)); }
+        let skipped = 0;
+        try { ({ sent: sentSw, jids, skipped } = await sendStatusResilient(S, content)); }
         catch (e) { throw stageErr('kirim SW', e); }
 
         if (sentSw?.key?.id) {
@@ -660,7 +680,7 @@ app.post('/api/upload', auth, (req, res) => {
           });
         }
 
-        out.status = { viewers: jids.length, hidden: S.hidden.size };
+        out.status = { viewers: jids.length, hidden: S.hidden.size, skipped };
       }
       res.json(out);
     } catch (e) {
