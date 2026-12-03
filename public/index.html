@@ -342,7 +342,7 @@ $('goBtn').onclick=()=>{
   const x=new XMLHttpRequest();x.open('POST','/api/upload');$('goBtn').disabled=true;$('prog').classList.remove('hide');$('prog').value=0;$('upMsg').textContent='Mengunggah…';
   x.upload.onprogress=(e)=>{if(e.lengthComputable){$('prog').value=e.loaded/e.total*100;if(e.loaded===e.total)$('upMsg').textContent='Diproses & dikirim ke WhatsApp…'}};
   x.onload=()=>{$('goBtn').disabled=false;$('prog').classList.add('hide');let j={};try{j=JSON.parse(x.responseText)}catch{}
-    $('upMsg').innerHTML=x.status===200?`<span class="okk">✅ Terkirim ke +${j.sentTo}${j.status?` · SW diupload ke ${j.status.viewers} penonton (${j.status.hidden} disembunyikan)`:''}</span>`:`<span style="color:var(--bad)">❌ ${esc(j.error||'Gagal')}</span>`;
+    $('upMsg').innerHTML=x.status===200?(j.status&&!j.status.acked?`<span style="color:#fbbf24">⚠️ Terkirim ke +${j.sentTo}, tapi server WhatsApp belum mengonfirmasi SW (${j.status.viewers} penerima). SW kemungkinan belum tayang, cek di WhatsApp lalu coba lagi.</span>`:`<span class="okk">✅ Terkirim ke +${j.sentTo}${j.status?` · SW diterima WhatsApp untuk ${j.status.viewers} penonton (${j.status.hidden} disembunyikan)${j.status.delivered?` · sudah sampai ke ${j.status.delivered} perangkat`:''}`:''}</span>`):`<span style="color:var(--bad)">❌ ${esc(j.error||'Gagal')}</span>`;
     if(x.status===200&&m==='send_status')loadStatuses()};
   x.onerror=()=>{$('goBtn').disabled=false;$('upMsg').textContent='❌ Koneksi putus saat upload'};
   x.send(fd)};
