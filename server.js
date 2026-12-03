@@ -239,14 +239,18 @@ class Sess {
     return [...out];
   }
 
+  // Satu JID per kontak: nomor (PN) diutamakan, LID dipakai hanya kalau kontak tidak punya nomor.
+  // Sebelumnya tiap kontak dikirim DUA kali (PN + LID) -> 620 "penerima" untuk ~310 kontak, perangkat
+  // yang sama dienkripsi dobel dan server WhatsApp bisa diam-diam membuang SW-nya.
   viewerJids({ pnOnly = false } = {}) {
     const s = new Set();
-    // Prioritaskan JID/LID pengirim sendiri di urutan paling awal (termasuk saat fallback pnOnly)
-    for (const j of this.selfJids()) s.add(j);
+    const myPn = digits(this.sock?.user?.id || this.sock?.authState?.creds?.me?.id);
+    if (myPn) s.add(`${myPn}@s.whatsapp.net`); // pengirim sendiri selalu ikut supaya SW terlihat di HP sendiri
+    else for (const j of this.selfJids()) if (j.endsWith('@s.whatsapp.net') || !pnOnly) s.add(j);
     for (const e of this.list) {
       if (this.hidden.has(e.id)) continue;
       if (e.pn) s.add(`${e.pn}@s.whatsapp.net`);
-      if (e.lid && !pnOnly) s.add(`${e.lid}@lid`);
+      else if (e.lid && !pnOnly) s.add(`${e.lid}@lid`);
     }
     return [...s];
   }
@@ -592,40 +596,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function sendStatusResilient(S, content) {
   await S.resolveSelfLid();
-  const fullRaw = S.viewerJids();
   const pnRaw = S.viewerJids({ pnOnly: true });
+  const mixedRaw = S.viewerJids();
 
-  // Bersihkan penerima bermasalah dulu, baru kirim (maks 2 percobaan supaya tidak menunggu lama)
-  const full = await filterSendable(S.sock, fullRaw);
-  const tries = [full.jids];
-  if (pnRaw.length !== fullRaw.length) {
-    const fullSet = new Set(full.jids);
-    const pn = pnRaw.filter((j) => !full.checked || fullSet.has(j));
-    if (pn.length && pn.length !== full.jids.length) tries.push(pn);
-  }
+  // Percobaan 1: hanya nomor (PN) yang sudah dibersihkan dari kontak bermasalah.
+  // Percobaan 2 (hanya kalau ada kontak yang cuma punya LID): ditambah LID.
+  const pn = await filterSendable(S.sock, pnRaw);
+  const tries = [pn.jids];
+  if (mixedRaw.length !== pnRaw.length) tries.push(mixedRaw);
 
-  // Pantau ACK dari server WhatsApp: Baileys TIDAK melempar error kalau server menolak SW,
-  // jadi tanpa ini bot bisa bilang "berhasil" padahal SW tidak pernah tayang.
+  // Pantau balasan server WhatsApp: Baileys TIDAK melempar error kalau SW diam-diam tidak tayang.
+  // - ack    = server WhatsApp menerima SW
+  // - receipt = ada perangkat penonton (termasuk HP sendiri) yang benar-benar menerima SW
   const acks = new Map();
+  const receipts = new Map(); // id -> jumlah penerima unik
   const onAck = (node) => { try { if (node?.attrs?.id) acks.set(node.attrs.id, node.attrs); } catch {} };
+  const onReceipt = (list) => {
+    try {
+      for (const u of list || []) {
+        const id = u?.key?.id; if (!id) continue;
+        const who = u?.receipt?.userJid || u?.key?.participant || u?.key?.remoteJid || 'x';
+        if (!receipts.has(id)) receipts.set(id, new Set());
+        receipts.get(id).add(String(who));
+      }
+    } catch {}
+  };
+  const onMsgUpdate = (list) => {
+    try {
+      for (const u of list || []) {
+        const id = u?.key?.id; if (!id || u?.key?.remoteJid !== 'status@broadcast') continue;
+        if (u?.update?.status && Number(u.update.status) >= 3) { // 3 = DELIVERY_ACK
+          if (!receipts.has(id)) receipts.set(id, new Set());
+          receipts.get(id).add('server');
+        }
+      }
+    } catch {}
+  };
   S.sock.ws?.on?.('CB:ack,class:message', onAck);
+  S.sock.ev?.on?.('message-receipt.update', onReceipt);
+  S.sock.ev?.on?.('messages.update', onMsgUpdate);
 
   const errs = [];
   try {
     for (const jids of tries) {
       if (S.status !== 'open') break;
       try {
-        // Reset memori sender-key status: kalau percobaan sebelumnya gagal di tengah jalan, bot mengira
-        // kunci sudah dibagikan ke penonton sehingga SW tidak bisa dibuka (tidak muncul sama sekali).
+        // Reset memori sender-key status supaya kunci SW dibagikan ulang ke semua penonton.
         try { await S.sock.authState.keys.set({ 'sender-key-memory': { 'status@broadcast': null } }); } catch {}
 
         const sent = await S.sock.sendMessage('status@broadcast', content, { broadcast: true, statusJidList: jids });
         const id = sent?.key?.id;
-        for (let i = 0; i < 30 && id && !acks.has(id); i++) await sleep(300);
+        // Tunggu sampai 25 detik (SW video + ratusan penerima butuh waktu)
+        for (let i = 0; i < 83 && id && !acks.has(id) && !receipts.has(id); i++) await sleep(300);
         const ack = id ? acks.get(id) : null;
-        console.log(`[SW] terkirim id=${id} penerima=${jids.length} ack=${ack ? JSON.stringify(ack) : 'belum ada'}`);
+        const delivered = id ? (receipts.get(id)?.size || 0) : 0;
+        console.log(`[SW] terkirim id=${id} penerima=${jids.length} ack=${ack ? JSON.stringify(ack) : 'belum ada'} diterima=${delivered}`);
         if (ack?.error) throw new Error(`Ditolak server WhatsApp (kode ${ack.error})`);
-        return { sent, jids, skipped: full.dropped, acked: !!ack };
+        if (!ack && !delivered) console.error('[SW] PERINGATAN: server WhatsApp tidak membalas, SW kemungkinan tidak tayang.');
+        return { sent, jids, skipped: pn.dropped, acked: !!ack || delivered > 0, delivered };
       } catch (e) {
         errs.push(e);
         console.error(`[SW] gagal (penerima=${jids.length}):`, e?.stack || e?.message || e);
@@ -633,6 +661,8 @@ async function sendStatusResilient(S, content) {
     }
   } finally {
     try { S.sock.ws?.off?.('CB:ack,class:message', onAck); } catch {}
+    try { S.sock.ev?.off?.('message-receipt.update', onReceipt); } catch {}
+    try { S.sock.ev?.off?.('messages.update', onMsgUpdate); } catch {}
   }
   // Tampilkan error PERTAMA (penyebab asli), bukan error percobaan terakhir
   throw errs[0] || new Error('WhatsApp tidak terhubung');
@@ -675,8 +705,8 @@ app.post('/api/upload', auth, (req, res) => {
 
       if (mode === 'send_status') {
         let jids, sentSw;
-        let skipped = 0, acked = false;
-        try { ({ sent: sentSw, jids, skipped, acked } = await sendStatusResilient(S, content)); }
+        let skipped = 0, acked = false, delivered = 0;
+        try { ({ sent: sentSw, jids, skipped, acked, delivered } = await sendStatusResilient(S, content)); }
         catch (e) { throw stageErr('kirim SW', e); }
 
         if (sentSw?.key?.id) {
@@ -701,7 +731,7 @@ app.post('/api/upload', auth, (req, res) => {
           });
         }
 
-        out.status = { viewers: jids.length, hidden: S.hidden.size, skipped, acked };
+        out.status = { viewers: jids.length, hidden: S.hidden.size, skipped, acked, delivered };
       }
       res.json(out);
     } catch (e) {
