@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SW HD — Vinz Kazuma</title>
+<meta name="theme-color" content="#07060d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<style>
+:root{--bg:#07060d;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.1);--tx:#f2f0ff;--mu:#9a96b8;--a:#8b5cf6;--b:#22d3ee;--ok:#34d399;--bad:#fb7185}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;padding:max(18px,env(safe-area-inset-top)) 16px 60px;
+background-image:radial-gradient(600px 400px at 10% -5%,rgba(139,92,246,.28),transparent),radial-gradient(500px 400px at 100% 10%,rgba(34,211,238,.18),transparent)}
+.wrap{max-width:760px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;margin:6px 0 22px}
+.logo{font-weight:800;font-size:22px;letter-spacing:.5px}
+.logo b{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;color:transparent}
+.logo small{display:block;font-size:11px;font-weight:500;color:var(--mu);letter-spacing:1.5px;text-transform:uppercase;margin-top:2px}
+.pill{font-size:12px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);display:flex;gap:7px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}.on .dot{background:var(--ok);box-shadow:0 0 10px var(--ok)}.wait .dot{background:#fbbf24}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:16px;backdrop-filter:blur(14px);transition:opacity .3s}
+.card.lock{opacity:.35;pointer-events:none;filter:grayscale(.6)}
+h2{font-size:15px;display:flex;gap:10px;align-items:center;margin-bottom:14px}
+h2 i{font-style:normal;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--a),var(--b));font-size:13px;font-weight:700}
+input,textarea{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:13px 14px;font:inherit;font-size:15px;outline:none;margin-bottom:10px}
+input:focus,textarea:focus{border-color:var(--a);box-shadow:0 0 0 3px rgba(139,92,246,.2)}
+textarea{display:block;resize:vertical}
+button{font:inherit;font-weight:600;font-size:14px;color:#fff;border:0;border-radius:12px;padding:13px 18px;cursor:pointer;background:linear-gradient(135deg,var(--a),#6366f1 60%,var(--b));box-shadow:0 8px 24px -8px rgba(139,92,246,.7);width:100%}
+button.sm{width:auto;padding:8px 13px;font-size:12px}
+button.ghost{background:var(--card);border:1px solid var(--line);box-shadow:none}
+button.danger{background:linear-gradient(135deg,#e11d48,#fb7185);box-shadow:0 6px 18px -6px rgba(251,113,133,.65)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.mu{color:var(--mu);font-size:13px;line-height:1.5}
+.err{color:var(--bad);font-size:13px;margin-top:8px}.okk{color:var(--ok)}
+.code{font-size:36px;font-weight:800;letter-spacing:6px;text-align:center;padding:18px;border-radius:16px;margin:10px 0;border:1px dashed var(--a);background:rgba(139,92,246,.1);user-select:all;word-break:break-all}
+/* TUTORIAL ANIMASI (iframe ke /tutorial.html) */
+.tut{border:1px solid var(--line);border-radius:16px;background:rgba(0,0,0,.2);padding:12px 12px 10px;margin-bottom:14px}
+.tuthead{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:8px}
+.tuthead .mu{font-size:12px;font-weight:500}
+.tutframe{display:block;width:100%;height:940px;border:0;background:transparent}
+.big{font-size:44px;font-weight:800;line-height:1}
+.bar{height:8px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0}
+.bar div{height:100%;width:30%;border-radius:9px;background:linear-gradient(90deg,var(--a),var(--b));animation:s 1.4s infinite ease-in-out}
+.bar.full div{width:100%;animation:none}
+@keyframes s{0%{margin-left:-30%}100%{margin-left:100%}}
+.list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:14px;margin-top:6px}
+.it{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.it:last-child{border:0}.it small{color:var(--mu);display:block}
+.tg{width:44px;height:26px;border-radius:99px;background:rgba(255,255,255,.15);position:relative;flex:none;cursor:pointer;border:0;padding:0;box-shadow:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.tg.on{background:var(--bad)}.tg.on::after{left:21px}
+.modes{display:grid;gap:10px;margin-bottom:12px}
+.mode{border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;display:block}
+.mode input{display:none;margin:0}.mode b{display:block;font-size:14px;margin-bottom:3px}
+.mode:has(input:checked){border-color:var(--a);background:rgba(139,92,246,.12);box-shadow:0 0 0 3px rgba(139,92,246,.15)}
+.badge-prio{display:inline-block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;padding:2px 7px;border-radius:99px;background:linear-gradient(90deg,var(--a),var(--b));color:#fff;margin-left:6px;vertical-align:middle}
+.drop{display:block;width:100%;border:2px dashed var(--line);border-radius:16px;padding:26px 14px;text-align:center;cursor:pointer;margin-bottom:10px;font-size:15px;word-break:break-all}
+.drop:hover,.drop.has{border-color:var(--b)}
+progress{width:100%;height:8px;margin-top:10px;accent-color:var(--a)}
+/* LIST SW SEDANG TAYANG */
+.swlist{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.switem{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.25)}
+.swthumb{width:54px;height:72px;border-radius:10px;object-fit:cover;background:#000;border:1px solid var(--line);flex:none}
+.swmeta{flex:1;min-width:0}
+.swtime{font-size:12px;font-weight:700;color:var(--b);margin-bottom:3px}
+.swcap{font-size:13px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swsub{font-size:11px;color:var(--mu);margin-top:3px}
+footer{text-align:center;color:var(--mu);font-size:12px;margin-top:30px}footer b{color:var(--tx)}
+.hide{display:none!important}
+/* privasi: pemisah & penanda */
+.sep{padding:8px 14px;font-size:12px;font-weight:700;color:var(--mu);background:rgba(255,255,255,.04);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1;backdrop-filter:blur(8px)}
+.sep.priv{color:var(--bad)}
+.it.is-priv{background:rgba(251,113,133,.07)}
+/* TAG GRUP / TEMAN */
+.tagbox{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:rgba(0,0,0,.18)}
+.taghead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 6px 5px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);background:rgba(139,92,246,.14)}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.chip button{all:unset;cursor:pointer;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:rgba(255,255,255,.14)}
+.picker{margin-top:10px}
+.ck{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);display:grid;place-items:center;font-size:13px;flex:none}
+.it.sel .ck{background:linear-gradient(135deg,var(--a),var(--b));border-color:transparent}
+.it{cursor:pointer}
+.pickfoot{display:flex;gap:10px;align-items:center;margin-top:8px}
+.pickfoot .mu{flex:1}
+.swtag{font-size:11px;color:var(--b);margin-top:3px;word-break:break-word}
+.warnbox{margin-top:8px;color:#fbbf24;font-size:12px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo"><b>SW HD</b> ⚡<small>Owner · Vinz Kazuma</small></div>
+  <div class="pill" id="pill"><span class="dot"></span><span id="pillTx">offline</span></div>
+</header>
+
+<!-- ERROR SAAT MEMBUKA (mis. server penuh) -->
+<section class="card hide" id="bootErr">
+  <h2><i>!</i>Web belum bisa dibuka</h2>
+  <p class="mu" id="bootErrTx" style="margin-bottom:12px"></p>
+  <button id="bootRetry">Coba lagi</button>
+</section>
+
+<main id="app" class="hide">
+  <!-- 1 LOGIN -->
+  <section class="card" id="c1">
+    <h2><i>1</i>Login WhatsApp (Pairing Code)</h2>
+
+    <!-- TUTORIAL: animasi HP (dimuat dari /tutorial.html). Tetap tampil setelah terhubung (langsung ke langkah pemakaian),
+         otomatis tersembunyi setelah upload pertama; status sembunyi/tampil disimpan di server. -->
+    <div class="tut" id="tut">
+      <div class="tuthead"><span id="tutTitle">📖 Tutorial: siapkan dulu di HP kamu</span><button class="ghost sm" id="tutToggle" type="button">Sembunyikan</button></div>
+      <div id="tutBody"><iframe id="tutFrame" class="tutframe" title="Tutorial animasi login dan upload SW HD"></iframe></div>
+    </div>
+
+    <div id="loginForm">
+      <input id="num" inputmode="numeric" placeholder="Nomor WA, contoh 628xxxxxxxxxx">
+      <p class="mu" style="margin-bottom:12px">Kode pairing otomatis: <b>VINZ-KECE</b></p>
+      <button id="pairBtn">Buat Kode Pairing</button>
+    </div>
+    <div id="pairBox" class="hide">
+      <div class="code" id="codeTx"></div>
+      <p class="mu" id="pairTimer" style="text-align:center;margin-bottom:10px"></p>
+      <div class="row">
+        <button class="ghost" id="newCodeBtn">🔄 Kode baru</button>
+        <button class="ghost" id="cancelBtn">✖ Batal / ganti nomor</button>
+      </div>
+    </div>
+    <div id="connected" class="hide">
+      <p>✅ Terhubung sebagai <b id="meTx"></b></p>
+      <button class="ghost sm" id="outBtn" style="margin-top:10px">Keluar dari WhatsApp</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </section>
+
+  <!-- 2 KONTAK -->
+  <section class="card lock" id="c2">
+    <h2><i>2</i>Deteksi Kontak</h2>
+    <div class="row" style="align-items:flex-end">
+      <div><div class="big" id="total">0</div><div class="mu">kontak terdeteksi (<span id="lid">0</span> punya LID)</div></div>
+      <button class="ghost sm" id="resyncBtn" style="flex:none">🔄 Sync ulang</button>
+    </div>
+    <div class="bar" id="bar"><div></div></div>
+    <div class="mu" id="detectTx">Menunggu kontak…</div>
+  </section>
+
+  <!-- 3 PRIVASI -->
+  <section class="card lock" id="c3">
+    <h2><i>3</i>Privasi Penonton</h2>
+    <p class="mu" style="margin-bottom:10px">Geser tombol ke merah untuk menyembunyikan SW dari kontak itu. Kontak yang diprivasi otomatis naik ke paling atas, dan pilihanmu tetap tersimpan walau kamu keluar lalu login lagi dengan nomor yang sama. Nomor kamu sendiri selalu bisa lihat.</p>
+    <input id="q" placeholder="🔍 Cari nama / nomor kontak…">
+    <div class="row" style="align-items:center;margin-bottom:6px"><span class="mu"><b id="hid">0</b> disembunyikan</span><button class="ghost sm" id="clrBtn" style="flex:none">Reset</button></div>
+    <div class="list" id="clist"></div>
+  </section>
+
+  <!-- 4 UPLOAD (PRIORITAS AUTO UPLOAD SW) -->
+  <section class="card lock" id="c4">
+    <h2><i>4</i>Upload</h2>
+    <div class="modes">
+      <label class="mode"><input type="radio" name="mode" value="send_status" checked><b>🚀 Kirim ke nomor sendiri + Auto Upload SW <span class="badge-prio">Utama</span></b><span class="mu">File asli tanpa kompres, tampil ke nomor sendiri & kontak (kecuali yang diprivasi).</span></label>
+      <label class="mode"><input type="radio" name="mode" value="send"><b>📨 Kirim video saja (Opsional)</b><span class="mu">Kirim ke nomor sendiri atau nomor tujuan (tanpa upload SW).</span></label>
+    </div>
+    <div id="tgtBox" class="hide">
+      <input id="tgt" inputmode="numeric" placeholder="Nomor tujuan (kosongkan = nomor sendiri)">
+    </div>
+    <div class="tagbox" id="tagBox">
+      <div class="taghead"><b>🏷️ Tag grup / teman</b><span class="mu" style="font-size:12px">opsional</span></div>
+      <p class="mu" style="font-size:12px">Anggota grup yang di-tag ikut bisa melihat SW (kecuali yang kamu privasi). Teman yang di-tag selalu ikut melihat, walau diprivasi.</p>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost sm" id="tagGrpBtn" type="button">👥 Tag grup</button>
+        <button class="ghost sm" id="tagFrBtn" type="button">🙋 Tag teman</button>
+      </div>
+      <div class="chips" id="tagChips"></div>
+      <div class="picker hide" id="tagPicker">
+        <input id="tagQ" placeholder="🔍 Cari…" style="margin-bottom:8px">
+        <div class="list" id="tagList" style="max-height:260px"></div>
+        <div class="pickfoot"><span class="mu" id="tagCount"></span><button class="ghost sm" id="tagReload" type="button" style="flex:none">🔄 Muat ulang</button><button class="sm" id="tagDone" type="button" style="flex:none">Selesai</button></div>
+      </div>
+    </div>
+    <label class="drop" id="drop" for="file"><span id="dropTx">📁 Pilih video / foto</span></label>
+    <input type="file" id="file" accept="video/*,image/*" class="hide">
+    <textarea id="cap" rows="2" maxlength="700" placeholder="Caption SW (opsional)"></textarea>
+    <button id="goBtn">Kirim + Upload SW</button>
+    <progress id="prog" class="hide" max="100" value="0"></progress>
+    <div id="upMsg" class="mu" style="margin-top:10px"></div>
+  </section>
+
+  <!-- 5 SW SEDANG TAYANG -->
+  <section class="card lock" id="c5">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0"><i>5</i>SW Sedang Tayang</h2>
+      <button class="ghost sm" id="refSwBtn" style="flex:none">🔄 Refresh</button>
+    </div>
+    <p class="mu" style="margin-bottom:10px">SW yang diposting lewat bot otomatis hilang setelah <b>24 jam</b>. Klik <b>Hapus SW</b> untuk menarik SW agar tidak bisa dilihat siapa pun lagi.</p>
+    <div class="swlist" id="swlist">
+      <div class="mu" style="text-align:center;padding:12px">Belum ada SW yang sedang tayang.</div>
+    </div>
+  </section>
+</main>
+<footer>© <span id="yr"></span> <b>Vinz Kazuma</b> — Pemilik SW HD</footer>
+</div>
+
+<script>
+const $=(i)=>document.getElementById(i);
+const api=async(p,body)=>{const r=await fetch('/api/'+p,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Error');return j};
+$('yr').textContent=new Date().getFullYear();
+let timer=null,swTimer=null,cver=-1,contacts=[],statuses=[],S=null,hadPairing=false,swLoaded=false;
+
+/* ---------- TUTORIAL ANIMASI (iframe) ----------
+   - belum login      : putar dari awal
+   - kode pairing     : lompat ke langkah memasukkan kode
+   - sudah terhubung  : tetap tampil, langsung lompat ke langkah pemakaian fitur (langkah 11)
+   - upload pertama   : server otomatis menyembunyikan; status sembunyi/tampil tersimpan di server */
+const tutFrame=$('tutFrame');let tutReady=false,tutPending=null,tutKey=null;
+const TUT_STEP_USE=10; /* indeks langkah "Atur Privasi Penonton" (langkah ke-11) */
+function tutGo(step){if(tutReady&&tutFrame.contentWindow){tutFrame.contentWindow.postMessage({type:'goStep',step},location.origin);tutPending=null}else tutPending=step}
+tutFrame.addEventListener('load',()=>{tutReady=true;if(tutPending!==null)tutGo(tutPending)});
+window.addEventListener('message',(e)=>{if(e.origin!==location.origin||e.source!==tutFrame.contentWindow)return;const d=e.data||{};if(d.type==='tutHeight'&&d.h>200)tutFrame.style.height=Math.ceil(d.h)+'px'});
+$('tutToggle').onclick=async()=>{
+  const want=!S.tutHidden;S.tutHidden=want;renderTut();
+  try{await api('tutorial',{hidden:want})}catch{S.tutHidden=!want;renderTut()}};
+function renderTut(){
+  const on=S.status==='open',hidden=!!S.tutHidden;
+  $('tutBody').classList.toggle('hide',hidden);
+  $('tutToggle').textContent=hidden?'Tampilkan':'Sembunyikan';
+  $('tutTitle').textContent=on?'📖 Tutorial pemakaian fitur':'📖 Tutorial: siapkan dulu di HP kamu';
+  if(hidden){tutKey=null;return}
+  const fresh=!tutFrame.getAttribute('src');
+  if(fresh)tutFrame.setAttribute('src','/tutorial.html');
+  const key=S.pairing?'pair':on?'open':'idle';
+  if(key===tutKey)return;
+  const first=tutKey===null;tutKey=key;
+  if(key==='pair')tutGo(8);
+  else if(key==='open')tutGo(TUT_STEP_USE);
+  else if(!(first&&fresh))tutGo(0);
+}
+
+function showBootErr(msg){$('bootErrTx').textContent=msg;$('bootErr').classList.remove('hide');$('app').classList.add('hide');clearInterval(timer);clearInterval(swTimer)}
+async function boot(){try{S=await api('state');$('bootErr').classList.add('hide');$('app').classList.remove('hide');render();clearInterval(timer);clearInterval(swTimer);timer=setInterval(poll,2000);swTimer=setInterval(()=>{if(S?.status==='open')loadStatuses()},30000)}catch(e){showBootErr(e.message||'Tidak bisa menghubungi server.')}}
+async function poll(){try{S=await api('state');render()}catch{}}
+$('bootRetry').onclick=boot;
+
+function render(){
+  const on=S.status==='open',c=S.contacts;
+  $('pill').className='pill '+(on?'on':S.status==='connecting'?'wait':'');
+  $('pillTx').textContent=on?'terhubung':S.status==='connecting'?'menghubungkan…':'belum login';
+  renderTut();
+  $('loginForm').classList.toggle('hide',on||!!S.pairing);
+  $('pairBox').classList.toggle('hide',on||!S.pairing);
+  $('connected').classList.toggle('hide',!on);
+  if(S.pairing){
+    $('codeTx').textContent=S.pairing.code;
+    if(typeof S.pairing.secondsLeft==='number')$('pairTimer').textContent=S.pairing.secondsLeft?`Kode berlaku ±${S.pairing.secondsLeft} detik — masukkan sekarang`:'Kode kedaluwarsa…';
+  }
+  hadPairing=!!S.pairing;
+  if(on)$('meTx').textContent='+'+S.me;
+  $('loginErr').textContent=(!on&&S.error)?S.error:'';
+  $('c2').classList.toggle('lock',!on);
+  $('total').textContent=c.total;$('lid').textContent=c.withLid;
+  $('bar').classList.toggle('full',c.ready);
+  $('detectTx').innerHTML=c.ready?'<span class="okk">✅ Semua kontak sudah terdeteksi. Siap upload.</span>':c.total?`Masih membaca kontak… stabil dalam ±${c.secondsToStable}s`:'Menunggu WhatsApp mengirim kontak… coba “Sync ulang” kalau lama.';
+  $('c3').classList.toggle('lock',!c.ready);$('c4').classList.toggle('lock',!c.ready);$('c5').classList.toggle('lock',!on);
+  $('hid').textContent=c.hidden;
+  if(c.version!==cver&&on){cver=c.version;loadContacts()}
+  if(on&&!swLoaded){swLoaded=true;loadStatuses()}
+  if(!on){swLoaded=false}
+  $('tagBox').classList.toggle('hide',document.querySelector('input[name=mode]:checked').value!=='send_status');
+}
+async function loadContacts(){contacts=await api('contacts');drawList();drawPicker()}
+const byPriv=(a,b)=>(b.hidden-a.hidden)||a.name.localeCompare(b.name);
+function drawList(){
+  const q=$('q').value.toLowerCase().trim();
+  const f=contacts.filter(x=>!q||x.name.toLowerCase().includes(q)||x.pn.includes(q.replace(/\D/g,'')||'§')).sort(byPriv);
+  const row=x=>`<div class="it ${x.hidden?'is-priv':''}" style="cursor:default"><div>${x.hidden?'🔒 ':''}${esc(x.name)}<small>${x.pn?'+'+x.pn:'(LID)'}</small></div><button class="tg ${x.hidden?'on':''}" data-id="${x.id}"></button></div>`;
+  const shown=f.slice(0,300),hid=shown.filter(x=>x.hidden),rest=shown.filter(x=>!x.hidden);
+  let h='';
+  if(hid.length)h+=`<div class="sep priv">🔒 Diprivasi (${f.filter(x=>x.hidden).length})</div>`+hid.map(row).join('');
+  if(rest.length)h+=(hid.length?'<div class="sep">Kontak lainnya</div>':'')+rest.map(row).join('');
+  $('clist').innerHTML=h||'<div class="it mu">Tidak ada hasil</div>';
+  if(f.length>300)$('clist').insertAdjacentHTML('beforeend','<div class="it mu">Menampilkan 300 pertama — ketik untuk mencari</div>');
+}
+const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('q').oninput=drawList;
+$('clist').onclick=async(e)=>{const b=e.target.closest('.tg');if(!b)return;const c=contacts.find(x=>x.id===b.dataset.id);c.hidden=!c.hidden;drawList();drawPicker();
+  try{const r=await api('privacy',{ids:[c.id],hide:c.hidden});$('hid').textContent=r.hidden}catch{c.hidden=!c.hidden;drawList();drawPicker()}};
+$('clrBtn').onclick=async()=>{if(!confirm('Tampilkan SW ke semua kontak lagi?'))return;await api('privacy/clear',{});contacts.forEach(x=>x.hidden=false);drawList();poll()};
+
+/* ---------- SW SEDANG TAYANG & HAPUS SW ---------- */
+ function remText(exp){
+  const diff=exp-Date.now();
+  if(diff<=0)return 'Kedaluwarsa';
+  const h=Math.floor(diff/3600000),m=Math.floor((diff%3600000)/60000);
+  return `Sisa ${h}j ${m}m`;
+}
+async function loadStatuses(){
+  try{
+    statuses=await api('statuses');
+    drawStatuses();
+  }catch{}
+}
+function drawStatuses(){
+  const box=$('swlist');
+  const now=Date.now();
+  const active=statuses.filter(x=>x.expiresAt>now);
+  if(!active.length){
+    box.innerHTML='<div class="mu" style="text-align:center;padding:12px">Belum ada SW yang sedang tayang.</div>';
+    return;
+  }
+  box.innerHTML=active.map(x=>{
+    const jam=new Date(x.createdAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+    const media=x.mediaType==='video'
+      ?`<video class="swthumb" src="/api/sw-preview/${esc(x.id)}#t=0.1" preload="metadata" muted playsinline></video>`
+      :`<img class="swthumb" src="/api/sw-preview/${esc(x.id)}" alt="SW">`;
+    return `<div class="switem" id="sw-${esc(x.id)}">
+      ${media}
+      <div class="swmeta">
+        <div class="swtime">⏳ ${remText(x.expiresAt)}</div>
+        <div class="swcap">${x.caption?esc(x.caption):'<span class="mu">(Tanpa caption)</span>'}</div>
+        <div class="swsub">${jam} WIB · ${x.viewers||0} penonton (${x.hidden||0} privasi)</div>
+        ${(x.tagGroups?.length||x.tagFriends?.length)?`<div class="swtag">🏷️ ${x.tagGroups?.length?'Grup: '+x.tagGroups.map(esc).join(', '):''}${x.tagGroups?.length&&x.tagFriends?.length?' · ':''}${x.tagFriends?.length?'Teman: '+x.tagFriends.map(esc).join(', '):''}</div>`:''}
+      </div>
+      <button class="danger sm" data-del="${esc(x.id)}">🗑️ Hapus SW</button>
+    </div>`;
+  }).join('');
+}
+$('refSwBtn').onclick=async()=>{$('refSwBtn').disabled=true;await loadStatuses();$('refSwBtn').disabled=false};
+$('swlist').onclick=async(e)=>{
+  const btn=e.target.closest('button[data-del]');
+  if(!btn)return;
+  const id=btn.dataset.del;
+  if(!confirm('Hapus SW ini sekarang? SW akan terhapus di HP kamu dan semua kontak.'))return;
+  btn.disabled=true;btn.textContent='Menghapus…';
+  try{
+    await api(`statuses/${encodeURIComponent(id)}/delete`,{});
+    statuses=statuses.filter(x=>x.id!==id);
+    drawStatuses();
+  }catch(err){
+    if(confirm('Gagal menarik SW dari WhatsApp:\n'+err.message+'\n\nHapus dari daftar panel saja? (SW di WhatsApp TIDAK ikut terhapus, hapus manual lewat HP)')){
+      try{
+        await api(`statuses/${encodeURIComponent(id)}/delete`,{force:true});
+        statuses=statuses.filter(x=>x.id!==id);
+        drawStatuses();
+        return;
+      }catch(e2){alert('Gagal: '+e2.message)}
+    }
+    btn.disabled=false;btn.textContent='🗑️ Hapus SW';
+  }
+};
+
+$('pairBtn').onclick=async()=>{$('loginErr').textContent='';$('pairBtn').disabled=true;
+  try{const r=await api('pair',{number:$('num').value,code:'VINZ-KECE'});S.pairing=r;render()}catch(e){$('loginErr').textContent=e.message}$('pairBtn').disabled=false};
+$('cancelBtn').onclick=async()=>{$('cancelBtn').disabled=true;
+  try{await api('cancel-pair',{})}catch(e){$('loginErr').textContent=e.message}
+  S.pairing=null;hadPairing=false;$('cancelBtn').disabled=false;tutGo(0);poll()};
+$('newCodeBtn').onclick=async()=>{const n=S.pairing?.number||$('num').value;$('newCodeBtn').disabled=true;$('loginErr').textContent='';
+  try{await api('cancel-pair',{});const r=await api('pair',{number:n,code:'VINZ-KECE'});S.pairing=r;render()}
+  catch(e){$('loginErr').textContent=e.message;S.pairing=null;hadPairing=false;poll()}$('newCodeBtn').disabled=false};
+$('outBtn').onclick=async()=>{if(confirm('Keluar dari WhatsApp?')){await api('logout-wa',{});statuses=[];drawStatuses();poll()}};
+$('resyncBtn').onclick=async()=>{$('resyncBtn').disabled=true;await api('resync',{}).catch(()=>{});setTimeout(()=>($('resyncBtn').disabled=false),5000)};
+
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{const m=document.querySelector('input[name=mode]:checked').value;$('tgtBox').classList.toggle('hide',m!=='send');$('tagBox').classList.toggle('hide',m!=='send_status');$('goBtn').textContent=m==='send'?'Kirim':'Kirim + Upload SW'});
+
+/* ---------- TAG GRUP / TEMAN ---------- */
+const selG=new Map(),selF=new Map();let tagMode=null,groups=[],groupsErr='',groupsLoading=false;
+function drawChips(){
+  $('tagChips').innerHTML=[...selG].map(([id,n])=>`<div class="chip"><span>👥 ${esc(n)}</span><button type="button" data-t="g" data-id="${esc(id)}">✕</button></div>`).join('')
+    +[...selF].map(([id,n])=>`<div class="chip"><span>🙋 ${esc(n)}</span><button type="button" data-t="f" data-id="${esc(id)}">✕</button></div>`).join('');
+}
+async function loadGroups(refresh){
+  groupsLoading=true;groupsErr='';drawPicker();
+  try{groups=await api('groups'+(refresh?'?refresh=1':''))}catch(e){groupsErr=e.message;groups=[]}
+  groupsLoading=false;drawPicker();
+}
+function drawPicker(){
+  if(!tagMode)return;
+  const g=tagMode==='g',sel=g?selG:selF,max=g?(S?.maxTagGroups||5):(S?.maxTagFriends||10);
+  const q=$('tagQ').value.toLowerCase().trim();
+  $('tagCount').textContent=`${sel.size}/${max} dipilih`;
+  if(g&&groupsLoading){$('tagList').innerHTML='<div class="it mu">Memuat daftar grup…</div>';return}
+  if(g&&groupsErr){$('tagList').innerHTML=`<div class="it mu">❌ ${esc(groupsErr)}</div>`;return}
+  const items=(g?groups.map(x=>({id:x.id,name:x.name,sub:x.size+' anggota'})):contacts.slice().sort(byPriv).map(x=>({id:x.id,name:x.name,sub:(x.pn?'+'+x.pn:'(LID)')+(x.hidden?' · 🔒 diprivasi, tetap melihat kalau di-tag':'')})))
+    .filter(x=>!q||x.name.toLowerCase().includes(q)||x.sub.includes(q.replace(/\D/g,'')||'§'));
+  $('tagList').innerHTML=items.slice(0,200).map(x=>`<div class="it ${sel.has(x.id)?'sel':''}" data-id="${esc(x.id)}" data-name="${esc(x.name)}"><div>${esc(x.name)}<small>${esc(x.sub)}</small></div><span class="ck">${sel.has(x.id)?'✓':''}</span></div>`).join('')||`<div class="it mu">${g?'Tidak ada grup':'Tidak ada hasil'}</div>`;
+}
+function openPicker(m){
+  if(tagMode===m){tagMode=null;$('tagPicker').classList.add('hide');return}
+  tagMode=m;$('tagQ').value='';$('tagPicker').classList.remove('hide');
+  $('tagQ').placeholder=m==='g'?'🔍 Cari grup…':'🔍 Cari nama / nomor teman…';
+  if(m==='g'&&!groups.length&&!groupsLoading)loadGroups(false);else drawPicker();
+}
+$('tagGrpBtn').onclick=()=>openPicker('g');$('tagFrBtn').onclick=()=>openPicker('f');
+$('tagDone').onclick=()=>{tagMode=null;$('tagPicker').classList.add('hide')};
+$('tagQ').oninput=drawPicker;
+$('tagReload').onclick=()=>{if(tagMode==='g')loadGroups(true);else loadContacts()};
+$('tagList').onclick=(e)=>{
+  const it=e.target.closest('.it[data-id]');if(!it)return;
+  const g=tagMode==='g',sel=g?selG:selF,max=g?(S?.maxTagGroups||5):(S?.maxTagFriends||10),id=it.dataset.id;
+  if(sel.has(id))sel.delete(id);
+  else if(sel.size>=max){$('tagCount').textContent=`Maksimal ${max} ${g?'grup':'teman'} per SW`;return}
+  else sel.set(id,it.dataset.name);
+  drawChips();drawPicker();
+};
+$('tagChips').onclick=(e)=>{const b=e.target.closest('button[data-id]');if(!b)return;(b.dataset.t==='g'?selG:selF).delete(b.dataset.id);drawChips();drawPicker()};
+$('file').onchange=()=>{const f=$('file').files[0];$('dropTx').textContent=f?`🎬 ${f.name} (${(f.size/1048576).toFixed(1)} MB)`:'📁 Pilih video / foto';$('drop').classList.toggle('has',!!f)};
+$('goBtn').onclick=()=>{
+  const f=$('file').files[0],m=document.querySelector('input[name=mode]:checked').value;
+  if(!f)return $('upMsg').textContent='Pilih file dulu.';
+  if(f.size>S.maxMb*1048576)return $('upMsg').textContent=`Maksimal ${S.maxMb} MB.`;
+  const tg=m==='send_status'?[...selG.values()]:[],tf=m==='send_status'?[...selF.values()]:[];
+  const tagTx=(tg.length||tf.length)?`\n\nTag: ${tg.length?'grup '+tg.join(', '):''}${tg.length&&tf.length?' | ':''}${tf.length?'teman '+tf.join(', '):''}`:'';
+  if(m==='send_status'&&!confirm(`Upload ke SW untuk ${S.contacts.total-S.contacts.hidden} kontak (${S.contacts.hidden} disembunyikan)?${tagTx}`))return;
+  const fd=new FormData();fd.append('mode',m);fd.append('target',$('tgt').value||'self');fd.append('caption',$('cap').value);fd.append('file',f);
+  if(m==='send_status'){fd.append('tagGroups',JSON.stringify([...selG.keys()]));fd.append('tagFriends',JSON.stringify([...selF.keys()]))}
+  const x=new XMLHttpRequest();x.open('POST','/api/upload');$('goBtn').disabled=true;$('prog').classList.remove('hide');$('prog').value=0;$('upMsg').textContent='Mengunggah…';
+  x.upload.onprogress=(e)=>{if(e.lengthComputable){$('prog').value=e.loaded/e.total*100;if(e.loaded===e.total)$('upMsg').textContent='Diproses & dikirim ke WhatsApp…'}};
+  x.onload=()=>{$('goBtn').disabled=false;$('prog').classList.add('hide');let j={};try{j=JSON.parse(x.responseText)}catch{}
+    $('upMsg').innerHTML=x.status===200?(j.status&&!j.status.acked?`<span style="color:#fbbf24">⚠️ Terkirim ke +${j.sentTo}, tapi server WhatsApp belum mengonfirmasi SW (${j.status.viewers} penerima). SW kemungkinan belum tayang, cek di WhatsApp lalu coba lagi.</span>`:`<span class="okk">✅ Terkirim ke +${j.sentTo}${j.status?` · SW diterima WhatsApp untuk ${j.status.viewers} penonton (${j.status.hidden} disembunyikan)${j.status.delivered?` · sudah sampai ke ${j.status.delivered} perangkat`:''}${j.status.tags&&(j.status.tags.groups||j.status.tags.friends)?` · 🏷️ tag dikonfirmasi WhatsApp: ${j.status.tags.groupsOk}/${j.status.tags.groups} grup, ${j.status.tags.friendsOk}/${j.status.tags.friends} teman`:''}`:''}</span>${j.status?.warn?.length?`<div class="warnbox">⚠️ ${j.status.warn.map(esc).join('<br>⚠️ ')}</div>`:''}`):`<span style="color:var(--bad)">❌ ${esc(j.error||'Gagal')}</span>`;
+    if(x.status===200){if(m==='send_status')loadStatuses();poll()}};
+  x.onerror=()=>{$('goBtn').disabled=false;$('upMsg').textContent='❌ Koneksi putus saat upload'};
+  x.send(fd)};
+boot();
+</script>
+</body>
+</html>
